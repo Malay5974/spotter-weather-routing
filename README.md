@@ -83,6 +83,8 @@ This repository is configured as two Vercel projects from the same `main` branch
 
 Environment changes require a new deployment. After deployment, check `/api/health/`, submit a nearby trip such as Seattle–Tacoma, inspect the three routes, move the forecast slider, and open a checkpoint. Rotate any API key that has been shared in chat.
 
+Use the public production aliases for cross-origin API calls. Team-scoped Vercel deployment aliases can require Vercel Authentication and return an SSO redirect before Django sees the request.
+
 ## Walkthrough outline (5–10 minutes)
 
 1. Show the form and explain checkpoint spacing and load weight.
