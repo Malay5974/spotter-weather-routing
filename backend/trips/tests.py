@@ -2,10 +2,11 @@ import json
 from datetime import datetime, timedelta, timezone
 from unittest import TestCase, mock
 
+import requests
 from django.test import Client
 
 from .geo import checkpoints_for_route
-from .providers import weather_at
+from .providers import ProviderError, _get_json, weather_at
 from .risk import classify_weather, recommendation_key, summarize_route
 
 
@@ -54,6 +55,15 @@ class RouteSamplingTests(TestCase):
 
 
 class WeatherProviderTests(TestCase):
+    @mock.patch("trips.providers.requests.get")
+    def test_http_failure_identifies_provider_and_status_without_url_or_key(self, get):
+        response = get.return_value
+        response.status_code = 429
+        response.raise_for_status.side_effect = requests.HTTPError(response=response)
+        with self.assertRaisesRegex(ProviderError, r"Open-Meteo weather request failed \(HTTP 429\)") as error:
+            _get_json("https://api.open-meteo.com/v1/forecast", {}, {"Authorization": "secret"}, provider="Open-Meteo weather")
+        self.assertNotIn("secret", str(error.exception))
+
     def test_hourly_snowfall_is_converted_from_centimeters_to_inches(self):
         forecast = {"hourly": {"time": ["2026-01-01T12:00"], "wind_speed_10m": [35], "rain": [.1], "showers": [.15], "snowfall": [2.54]}}
         weather = weather_at(forecast, datetime(2026, 1, 1, 12, tzinfo=timezone.utc))

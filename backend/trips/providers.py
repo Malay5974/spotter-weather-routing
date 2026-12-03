@@ -11,17 +11,20 @@ class ProviderError(Exception):
     pass
 
 
-def _get_json(url: str, params: dict, headers: dict | None = None):
+def _get_json(url: str, params: dict, headers: dict | None = None, provider: str = "Provider"):
     try:
         response = requests.get(url, params=params, headers=headers, timeout=TIMEOUT)
         response.raise_for_status()
         return response.json()
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "unknown"
+        raise ProviderError(f"{provider} request failed (HTTP {status}).") from exc
     except (requests.RequestException, ValueError) as exc:
-        raise ProviderError(f"Provider request failed: {type(exc).__name__}") from exc
+        raise ProviderError(f"{provider} request failed: {type(exc).__name__}") from exc
 
 
 def geocode_ors(query: str, key: str) -> dict:
-    data = _get_json("https://api.heigit.org/pelias/v1/search", {"text": query, "size": 1}, {"Authorization": key})
+    data = _get_json("https://api.heigit.org/pelias/v1/search", {"text": query, "size": 1}, {"Authorization": key}, provider="HeiGIT geocoding")
     if not data.get("features"):
         raise ProviderError(f"Location not found: {query}")
     item = data["features"][0]
@@ -81,7 +84,7 @@ def get_open_meteo_forecasts(positions: list[list[float]]) -> list[dict]:
             "precipitation_unit": "inch",
             "timezone": "GMT",
             "forecast_days": 5,
-        })
+        }, provider="Open-Meteo weather")
         forecasts.extend(data if isinstance(data, list) else [data])
     if len(forecasts) != len(positions):
         raise ProviderError("Weather provider returned an incomplete forecast.")
