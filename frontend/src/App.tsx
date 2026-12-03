@@ -125,6 +125,15 @@ export default function App() {
                 <div className="route-bottom"><span>{route.summary.risk_miles['no-travel'] > 0 ? `${route.summary.risk_miles['no-travel']} no-travel mi · ` : ''}{route.summary.risk_miles['severe']} severe mi · {route.summary.risk_miles['high']} high mi</span><ChevronRight size={16} /></div>
               </button>
             })}</div>
+            {selectedRoute && <div className="checkpoint-list-section">
+              <div className="checkpoint-list-heading"><span>CHECKPOINTS · {selectedRoute.name}</span><span>{selectedRoute.checkpoints.length}</span></div>
+              <div className="checkpoint-list">{selectedRoute.checkpoints.map(checkpoint => <button
+                key={checkpoint.id}
+                type="button"
+                className={checkpoint.id === selectedCheckpointId ? 'active' : ''}
+                onClick={() => setSelectedCheckpointId(checkpoint.id)}
+              ><span>MILE {Math.round(checkpoint.mile)}</span><strong>{formatTime(checkpoint.eta)}</strong><span className={`risk-tag risk-${checkpoint.risk.level}`}>{riskNames[checkpoint.risk.level]}</span></button>)}</div>
+            </div>}
           </section>}
           {!plan && <div className="side-hint"><CloudSun size={20} /><span>Weather is checked at the time you are expected to reach each point, not just at departure.</span></div>}
         </div>
