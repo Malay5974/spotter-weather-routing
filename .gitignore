@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+fs-assessment-spotter.pdf
+.playwright-cli/
+backend/db.sqlite3

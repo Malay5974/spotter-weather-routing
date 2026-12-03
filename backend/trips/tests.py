@@ -1,0 +1,88 @@
+import json
+from datetime import datetime, timedelta, timezone
+from unittest import TestCase, mock
+
+from django.test import Client
+
+from .geo import checkpoints_for_route
+from .providers import weather_at
+from .risk import classify_weather, recommendation_key, summarize_route
+
+
+class RiskRulesTests(TestCase):
+    def test_thresholds_and_load_overrides(self):
+        cases = [
+            (24.99, 0, 0, 30000, "low"),
+            (25, 0, 0, 30000, "moderate"),
+            (35, 0, 0, 40000, "high"),
+            (35, 0, 0, 40001, "severe"),
+            (45, 0, 0, 30000, "severe"),
+            (45, 0, 0, 30001, "no-travel"),
+            (55, 0, 0, 0, "no-travel"),
+            (0, .10, 0, 0, "moderate"),
+            (0, .25, 0, 0, "high"),
+            (0, .50, 0, 0, "severe"),
+            (0, 1.00, 0, 0, "severe"),
+            (0, 1.01, 0, 0, "no-travel"),
+            (0, 0, .5, 0, "moderate"),
+            (0, 0, 1.0, 0, "high"),
+            (0, 0, 2.0, 0, "severe"),
+            (0, 0, 3.01, 0, "no-travel"),
+        ]
+        for wind, rain, snow, load, expected in cases:
+            with self.subTest(wind=wind, rain=rain, snow=snow, load=load):
+                self.assertEqual(classify_weather(wind, rain, snow, load)["level"], expected)
+
+    def test_route_ranking_prioritizes_no_travel_then_severe_miles(self):
+        safe = {"risk_miles": {"no-travel": 0, "severe": 2, "high": 8}, "average_risk": 2, "duration_seconds": 12000}
+        blocked = {"risk_miles": {"no-travel": 1, "severe": 0, "high": 0}, "average_risk": 1, "duration_seconds": 8000}
+        self.assertLess(recommendation_key(safe), recommendation_key(blocked))
+        assert summarize_route([
+            {"mile": 0, "risk": {"score": 1}},
+            {"mile": 10, "risk": {"score": 3}},
+            {"mile": 20, "risk": {"score": 2}},
+        ], 3600)["risk_miles"]["severe"] == 10
+
+
+class RouteSamplingTests(TestCase):
+    def test_spacing_includes_origin_and_destination(self):
+        route = {"id": "x", "distance_miles": 55, "duration_seconds": 5500, "polyline": [[0, 0], [0, 1]]}
+        start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        points = checkpoints_for_route(route, 25, start)
+        self.assertEqual([point["mile"] for point in points], [0, 25, 50, 55])
+        self.assertEqual(datetime.fromisoformat(points[-1]["eta"]), start + timedelta(seconds=5500))
+
+
+class WeatherProviderTests(TestCase):
+    def test_hourly_snowfall_is_converted_from_centimeters_to_inches(self):
+        forecast = {"hourly": {"time": ["2026-01-01T12:00"], "wind_speed_10m": [35], "rain": [.1], "showers": [.15], "snowfall": [2.54]}}
+        weather = weather_at(forecast, datetime(2026, 1, 1, 12, tzinfo=timezone.utc))
+        self.assertEqual(weather, {"wind_mph": 35, "rain_in_hr": .25, "snow_in_hr": 1})
+
+
+class ApiTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.payload = {
+            "origin": "Chicago, IL", "destination": "Detroit, MI",
+            "departure_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+            "load_weight_lb": 32000, "spacing_miles": 25,
+        }
+
+    @mock.patch.dict("os.environ", {"ORS_API_KEY": ""})
+    def test_sample_trip_is_labeled_and_recommendation_matches_ranking(self):
+        response = self.client.post("/api/trips/plan/", data=json.dumps(self.payload), content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        plan = response.json()
+        self.assertEqual(plan["mode"], "sample")
+        self.assertEqual(len(plan["routes"]), 3)
+        self.assertEqual(len(plan["heatmap"]), sum(len(route["checkpoints"]) for route in plan["routes"]))
+        self.assertTrue(all(len(point["levels"]) == 49 for point in plan["heatmap"]))
+        winner = min(plan["routes"], key=lambda route: recommendation_key(route["summary"]))
+        self.assertEqual(plan["recommended_route_id"], winner["id"])
+
+    @mock.patch.dict("os.environ", {"ORS_API_KEY": ""})
+    def test_rejects_unsupported_sample_route(self):
+        self.payload["destination"] = "New York, NY"
+        response = self.client.post("/api/trips/plan/", data=json.dumps(self.payload), content_type="application/json")
+        self.assertEqual(response.status_code, 400)

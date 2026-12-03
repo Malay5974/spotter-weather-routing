@@ -1,0 +1,62 @@
+import os
+from datetime import datetime, timedelta, timezone
+
+from .demo import CHICAGO, DEMO_ROUTES, DETROIT, demo_weather
+from .geo import checkpoints_for_route
+from .providers import geocode_ors, get_ors_routes, get_open_meteo_forecasts, weather_at
+from .risk import classify_weather, recommendation_key, summarize_route
+
+
+def plan_trip(origin_query: str, destination_query: str, departure_at: datetime, load_weight_lb: float, spacing_miles: int) -> dict:
+    key = os.getenv("ORS_API_KEY", "")
+    demo = not key
+    if demo:
+        if origin_query.strip().lower() not in ("chicago", "chicago, il", "chicago, illinois") or destination_query.strip().lower() not in ("detroit", "detroit, mi", "detroit, michigan"):
+            raise ValueError("Sample mode supports Chicago, IL to Detroit, MI. Add ORS_API_KEY for other trips.")
+        origin, destination = CHICAGO, DETROIT
+        routes = [dict(route) for route in DEMO_ROUTES]
+    else:
+        origin = geocode_ors(origin_query, key)
+        destination = geocode_ors(destination_query, key)
+        routes = get_ors_routes(origin, destination, key)
+
+    all_checkpoints = []
+    for route in routes:
+        route["checkpoints"] = checkpoints_for_route(route, spacing_miles, departure_at)
+        all_checkpoints.extend(route["checkpoints"])
+    if len(all_checkpoints) > 250:
+        raise ValueError("Trip is too long for this checkpoint spacing. Select 25 or 50 miles.")
+
+    forecasts = [] if demo else get_open_meteo_forecasts([point["position"] for point in all_checkpoints])
+    forecast_by_id = {point["id"]: forecast for point, forecast in zip(all_checkpoints, forecasts)}
+    forecast_start = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    heatmap = []
+    for route in routes:
+        for checkpoint in route["checkpoints"]:
+            eta = datetime.fromisoformat(checkpoint["eta"])
+            source = forecast_by_id.get(checkpoint["id"])
+            weather = demo_weather(checkpoint["position"], eta) if demo else weather_at(source, eta)
+            checkpoint["weather"] = weather
+            checkpoint["risk"] = classify_weather(**weather, load_weight_lb=load_weight_lb)
+            levels = []
+            for hour in range(49):
+                instant = forecast_start + timedelta(hours=hour)
+                sample = demo_weather(checkpoint["position"], instant) if demo else weather_at(source, instant)
+                levels.append(classify_weather(**sample, load_weight_lb=load_weight_lb)["score"])
+            heatmap.append({"position": checkpoint["position"], "levels": levels})
+        route["summary"] = summarize_route(route["checkpoints"], route["duration_seconds"])
+
+    recommended = min(routes, key=lambda route: recommendation_key(route["summary"]))
+    return {
+        "mode": "sample" if demo else "live",
+        "origin": origin,
+        "destination": destination,
+        "departure_at": departure_at.isoformat(),
+        "load_weight_lb": load_weight_lb,
+        "spacing_miles": spacing_miles,
+        "forecast_start": forecast_start.isoformat(),
+        "routes": routes,
+        "recommended_route_id": recommended["id"],
+        "heatmap": heatmap,
+        "notice": "Illustrative routes and weather for Chicago to Detroit. Add a HeiGIT API key for live trips." if demo else "HeiGIT may return fewer than three routes; its hosted alternative-route limit is 100 km. Routes and forecasts are estimates.",
+    }

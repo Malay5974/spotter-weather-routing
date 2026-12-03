@@ -1,0 +1,149 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, ArrowRightLeft, CalendarClock, Check, ChevronRight, CloudSun, Gauge, Layers3, MapPin, Navigation, Play, Wind } from 'lucide-react'
+import TripMap from './TripMap'
+import type { Checkpoint, RiskLevel, Route, TripPlan } from './types'
+
+const riskNames: Record<RiskLevel, string> = { low: 'Low', moderate: 'Moderate', high: 'High', severe: 'Severe', 'no-travel': 'No travel' }
+const riskOrder: RiskLevel[] = ['low', 'moderate', 'high', 'severe', 'no-travel']
+
+function dateInputValue(date: Date) {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+  return local.toISOString().slice(0, 16)
+}
+
+function formatDuration(seconds: number) {
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.round(seconds % 3600 / 60)
+  return `${hours}h ${minutes.toString().padStart(2, '0')}m`
+}
+
+function formatTime(iso: string) {
+  return new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+}
+
+function dominantRisk(route: Route): RiskLevel {
+  const miles = route.summary.risk_miles
+  return riskOrder.slice().reverse().find(level => miles[level] > 0) ?? 'low'
+}
+
+const initialDeparture = dateInputValue(new Date(Date.now() + 60 * 60 * 1000))
+
+export default function App() {
+  const [origin, setOrigin] = useState('Chicago, IL')
+  const [destination, setDestination] = useState('Detroit, MI')
+  const [departure, setDeparture] = useState(initialDeparture)
+  const [load, setLoad] = useState('32000')
+  const [spacing, setSpacing] = useState(25)
+  const [plan, setPlan] = useState<TripPlan | null>(null)
+  const [selectedRouteId, setSelectedRouteId] = useState('')
+  const [selectedCheckpointId, setSelectedCheckpointId] = useState<string | null>(null)
+  const [heatHour, setHeatHour] = useState(0)
+  const [showHeat, setShowHeat] = useState(true)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [mode, setMode] = useState<'sample' | 'live' | 'loading'>('loading')
+
+  async function submitTrip(event?: React.FormEvent) {
+    event?.preventDefault()
+    setLoading(true)
+    setError('')
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? ''}/api/trips/plan/`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ origin, destination, departure_at: new Date(departure).toISOString(), load_weight_lb: Number(load), spacing_miles: spacing }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Unable to plan this trip.')
+      const result = data as TripPlan
+      setPlan(result)
+      setSelectedRouteId(result.recommended_route_id)
+      setSelectedCheckpointId(null)
+      setHeatHour(0)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to plan this trip.')
+    } finally { setLoading(false) }
+  }
+
+  useEffect(() => {
+    fetch(`${import.meta.env.VITE_API_BASE_URL ?? ''}/api/health/`)
+      .then(response => response.json())
+      .then(data => {
+        setMode(data.mode === 'live' ? 'live' : 'sample')
+        if (data.mode === 'live') { setOrigin('Seattle, WA'); setDestination('Tacoma, WA') }
+      })
+      .catch(() => setError('The API is unavailable. Start the Django server and reload the page.'))
+  }, [])
+
+  const selectedRoute = useMemo(() => plan?.routes.find(route => route.id === selectedRouteId) ?? plan?.routes[0], [plan, selectedRouteId])
+  const selectedCheckpoint = selectedRoute?.checkpoints.find(point => point.id === selectedCheckpointId) ?? null
+  const heatTime = plan ? new Date(new Date(plan.forecast_start).getTime() + heatHour * 3600000) : null
+
+  return <div className="app-shell">
+    <header className="topbar">
+      <div className="brand"><span className="brand-icon"><Navigation size={19} strokeWidth={2.6} /></span><span>spotter<span className="brand-dot">.</span></span></div>
+      <div className="topbar-center">WEATHER-AWARE TRUCK ROUTING</div>
+      <div className="topbar-right"><span className="live-dot" />{mode === 'live' ? 'LIVE FORECAST' : mode === 'sample' ? 'SAMPLE TRIP' : 'CONNECTING'}</div>
+    </header>
+
+    <main className="workspace">
+      <aside className="sidebar">
+        <div className="sidebar-scroll">
+          <div className="eyebrow">PLAN YOUR DRIVE <span>01 / 03</span></div>
+          <h1>A safer way<br />to get there<span>.</span></h1>
+          <p className="intro">Compare routes through the weather ahead, before you put a truck on the road.</p>
+
+          <form onSubmit={submitTrip} className="trip-form">
+            <div className="form-section-title"><MapPin size={16} /> YOUR TRIP</div>
+            <label className="field-label" htmlFor="origin">Origin</label>
+            <div className="input-wrap"><span className="location-dot start" /><input id="origin" value={origin} onChange={event => setOrigin(event.target.value)} required /></div>
+            <button className="swap-button" type="button" aria-label="Swap origin and destination" onClick={() => { setOrigin(destination); setDestination(origin) }}><ArrowRightLeft size={15} /></button>
+            <label className="field-label" htmlFor="destination">Destination</label>
+            <div className="input-wrap"><span className="location-dot end" /><input id="destination" value={destination} onChange={event => setDestination(event.target.value)} required /></div>
+
+            <div className="form-row">
+              <div><label className="field-label" htmlFor="departure">Departure</label><div className="input-wrap"><CalendarClock size={16} className="input-icon" /><input id="departure" type="datetime-local" value={departure} onChange={event => setDeparture(event.target.value)} required /></div></div>
+              <div><label className="field-label" htmlFor="load">Load weight <span>lb</span></label><div className="input-wrap"><input id="load" type="number" min="0" max="100000" step="100" value={load} onChange={event => setLoad(event.target.value)} required /></div></div>
+            </div>
+
+            <div className="spacing-row"><span>Weather checkpoints</span><div className="segmented" role="group" aria-label="Checkpoint spacing">{[10, 25, 50].map(value => <button key={value} type="button" className={spacing === value ? 'active' : ''} onClick={() => setSpacing(value)}>{value} mi</button>)}</div></div>
+            <button className="submit-button" type="submit" disabled={loading}>{loading ? 'Checking routes…' : 'Find safest route'}<ChevronRight size={18} /></button>
+            {error && <div className="error-message" role="alert"><AlertTriangle size={16} />{error}</div>}
+          </form>
+
+          {plan && <section className="results">
+            <div className="results-header"><div><div className="eyebrow">YOUR OPTIONS <span>02 / 03</span></div><h2>Routes compared</h2></div><span className="route-count">{plan.routes.length} routes</span></div>
+            {plan.routes.length < 3 && <p className="route-note">The routing provider found {plan.routes.length} distinct {plan.routes.length === 1 ? 'route' : 'routes'} for this trip.</p>}
+            <p className="ranking-note">Recommended by fewest no-travel, severe, and high-risk miles; then average risk and travel time.</p>
+            <div className="route-list">{plan.routes.map((route, index) => {
+              const active = route.id === selectedRouteId
+              const best = route.id === plan.recommended_route_id
+              const risk = dominantRisk(route)
+              return <button type="button" key={route.id} className={`route-card ${active ? 'selected' : ''}`} onClick={() => { setSelectedRouteId(route.id); setSelectedCheckpointId(null) }}>
+                <div className="route-card-top"><span className="route-line" style={{ backgroundColor: ['#7de2c7', '#72a9e5', '#bba6e7'][index % 3] }} /><span className="route-name">{route.name}</span>{best && <span className="best-badge"><Check size={12} /> BEST ROUTE</span>}</div>
+                <div className="route-metrics"><strong>{formatDuration(route.duration_seconds)}</strong><span>{Math.round(route.distance_miles)} mi</span><span className={`risk-tag risk-${risk}`}>{riskNames[risk]}</span></div>
+                <div className="risk-track" aria-label="Risk miles by level">{riskOrder.map(level => <span key={level} className={`risk-${level}`} style={{ width: `${Math.max(0, route.summary.risk_miles[level] / route.distance_miles * 100)}%` }} title={`${riskNames[level]}: ${route.summary.risk_miles[level]} mi`} />)}</div>
+                <div className="route-bottom"><span>{route.summary.risk_miles['no-travel'] > 0 ? `${route.summary.risk_miles['no-travel']} no-travel mi · ` : ''}{route.summary.risk_miles['severe']} severe mi · {route.summary.risk_miles['high']} high mi</span><ChevronRight size={16} /></div>
+              </button>
+            })}</div>
+          </section>}
+          {!plan && <div className="side-hint"><CloudSun size={20} /><span>Weather is checked at the time you are expected to reach each point, not just at departure.</span></div>}
+        </div>
+      </aside>
+
+      <section className="map-pane">
+        {plan ? <>
+          <TripMap plan={plan} selectedRouteId={selectedRouteId} selectedCheckpointId={selectedCheckpointId} heatHour={heatHour} showHeat={showHeat} onSelectRoute={setSelectedRouteId} onSelectCheckpoint={setSelectedCheckpointId} />
+          <div className="map-top-left"><span className="map-kicker">TRIP OVERVIEW</span><strong>{plan.origin.label} <span>→</span> {plan.destination.label}</strong><small>{formatTime(plan.departure_at)} departure · {Math.round(plan.load_weight_lb).toLocaleString()} lb load</small></div>
+          <button className={`heat-toggle ${showHeat ? 'on' : ''}`} type="button" onClick={() => setShowHeat(!showHeat)}><Layers3 size={16} /> Weather heatmap <span>{showHeat ? 'ON' : 'OFF'}</span></button>
+          {selectedCheckpoint && <CheckpointPopup checkpoint={selectedCheckpoint} onClose={() => setSelectedCheckpointId(null)} />}
+          <div className="forecast-panel"><div className="forecast-heading"><div><span className="map-kicker">FORECAST TIMELINE</span><strong>{heatTime?.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong></div><span>+{heatHour} HOURS</span></div><div className="slider-row"><Play size={14} fill="currentColor" /><input aria-label="Forecast hour" type="range" min="0" max="48" value={heatHour} onChange={event => setHeatHour(Number(event.target.value))} /><span>48H</span></div><div className="forecast-legend"><span>LOW RISK</span><div className="legend-gradient" /><span>NO TRAVEL</span></div></div>
+          <div className="map-notice">{plan.mode === 'sample' ? 'SAMPLE DATA' : 'LIVE DATA'} · {plan.notice}</div>
+        </> : <div className="empty-map"><div className="empty-grid" /><div className="empty-content"><span className="empty-icon"><Navigation size={28} /></span><span className="eyebrow">YOUR ROUTE, RECONSIDERED</span><h2>The road ahead,<br />made clearer.</h2><p>Enter your trip details to compare truck routes against the weather waiting along each one.</p><div className="empty-features"><span><Wind size={15} /> Wind & precipitation</span><span><Gauge size={15} /> Load-aware risk</span><span><MapPin size={15} /> Arrival-time forecasts</span></div></div></div>}
+      </section>
+    </main>
+  </div>
+}
+
+function CheckpointPopup({ checkpoint, onClose }: { checkpoint: Checkpoint; onClose: () => void }) {
+  return <div className="checkpoint-popup"><button className="popup-close" onClick={onClose} aria-label="Close checkpoint">×</button><span className="map-kicker">CHECKPOINT · MILE {Math.round(checkpoint.mile)}</span><div className="checkpoint-heading"><strong>{formatTime(checkpoint.eta)}</strong><span className={`risk-tag risk-${checkpoint.risk.level}`}>{riskNames[checkpoint.risk.level]}</span></div><div className="checkpoint-stats"><div><Wind size={15} /><span>Wind</span><strong>{checkpoint.weather.wind_mph} mph</strong></div><div><CloudSun size={15} /><span>Rain</span><strong>{checkpoint.weather.rain_in_hr} in/hr</strong></div><div><CloudSun size={15} /><span>Snow</span><strong>{checkpoint.weather.snow_in_hr} in/hr</strong></div></div><small>Risk driven by {checkpoint.risk.drivers.join(' & ')} at estimated arrival.</small></div>
+}
