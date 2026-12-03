@@ -31,6 +31,10 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
     forecast_by_id = {point["id"]: forecast for point, forecast in zip(all_checkpoints, forecasts)}
     forecast_start = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     heatmap = []
+    forecast_summary = [
+        {"risk_counts": [0] * 5, "peak_wind_mph": 0, "peak_rain_in_hr": 0, "peak_snow_in_hr": 0}
+        for _ in range(49)
+    ]
     for route in routes:
         for checkpoint in route["checkpoints"]:
             eta = datetime.fromisoformat(checkpoint["eta"])
@@ -42,7 +46,13 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
             for hour in range(49):
                 instant = forecast_start + timedelta(hours=hour)
                 sample = demo_weather(checkpoint["position"], instant) if demo else weather_at(source, instant)
-                levels.append(classify_weather(**sample, load_weight_lb=load_weight_lb)["score"])
+                score = classify_weather(**sample, load_weight_lb=load_weight_lb)["score"]
+                levels.append(score)
+                summary = forecast_summary[hour]
+                summary["risk_counts"][score] += 1
+                summary["peak_wind_mph"] = max(summary["peak_wind_mph"], sample["wind_mph"])
+                summary["peak_rain_in_hr"] = max(summary["peak_rain_in_hr"], sample["rain_in_hr"])
+                summary["peak_snow_in_hr"] = max(summary["peak_snow_in_hr"], sample["snow_in_hr"])
             heatmap.append({"position": checkpoint["position"], "levels": levels})
         route["summary"] = summarize_route(route["checkpoints"], route["duration_seconds"])
 
@@ -58,5 +68,6 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
         "routes": routes,
         "recommended_route_id": recommended["id"],
         "heatmap": heatmap,
+        "forecast_summary": forecast_summary,
         "notice": "Illustrative routes and weather for Chicago to Detroit. Add a HeiGIT API key for live trips." if demo else "HeiGIT may return fewer than three routes; its hosted alternative-route limit is 100 km. Routes and forecasts are estimates.",
     }

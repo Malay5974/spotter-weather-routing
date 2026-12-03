@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowRightLeft, CalendarClock, Check, ChevronRight, CloudSun, Gauge, Layers3, MapPin, Navigation, Play, Wind } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, CalendarClock, Check, ChevronRight, CloudSun, Gauge, Layers3, MapPin, Navigation, Wind } from 'lucide-react'
 import TripMap from './TripMap'
 import type { Checkpoint, RiskLevel, Route, TripPlan } from './types'
 
@@ -78,6 +78,9 @@ export default function App() {
   const selectedRoute = useMemo(() => plan?.routes.find(route => route.id === selectedRouteId) ?? plan?.routes[0], [plan, selectedRouteId])
   const selectedCheckpoint = selectedRoute?.checkpoints.find(point => point.id === selectedCheckpointId) ?? null
   const heatTime = plan ? new Date(new Date(plan.forecast_start).getTime() + heatHour * 3600000) : null
+  const forecast = plan?.forecast_summary?.[heatHour]
+  const forecastPointCount = forecast?.risk_counts.reduce((total, count) => total + count, 0) ?? 0
+  const elevatedPointCount = forecastPointCount - (forecast?.risk_counts[0] ?? 0)
 
   return <div className="app-shell">
     <header className="topbar">
@@ -146,7 +149,16 @@ export default function App() {
           <div className="map-top-left"><span className="map-kicker">TRIP OVERVIEW</span><strong>{plan.origin.label} <span>→</span> {plan.destination.label}</strong><small>{formatTime(plan.departure_at)} departure · {Math.round(plan.load_weight_lb).toLocaleString()} lb load</small></div>
           <button className={`heat-toggle ${showHeat ? 'on' : ''}`} type="button" onClick={() => setShowHeat(!showHeat)}><Layers3 size={16} /> Weather heatmap <span>{showHeat ? 'ON' : 'OFF'}</span></button>
           {selectedCheckpoint && <CheckpointPopup checkpoint={selectedCheckpoint} onClose={() => setSelectedCheckpointId(null)} />}
-          <div className="forecast-panel"><div className="forecast-heading"><div><span className="map-kicker">FORECAST TIMELINE</span><strong>{heatTime?.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong></div><span>+{heatHour} HOURS</span></div><div className="slider-row"><Play size={14} fill="currentColor" /><input aria-label="Forecast hour" type="range" min="0" max="48" value={heatHour} onChange={event => setHeatHour(Number(event.target.value))} /><span>48H</span></div><div className="forecast-legend"><span>LOW RISK</span><div className="legend-gradient" /><span>NO TRAVEL</span></div></div>
+          <div className="forecast-panel">
+            <div className="forecast-heading"><div><span className="map-kicker">FORECAST TIMELINE</span><strong>{heatTime?.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong></div><span>+{heatHour} HOURS</span></div>
+            <div className="slider-row"><span>NOW</span><input aria-label="Forecast hour" type="range" min="0" max="48" value={heatHour} onChange={event => setHeatHour(Number(event.target.value))} /><span>48H</span></div>
+            <div className="forecast-legend"><span>LOW RISK</span><div className="legend-gradient" /><span>NO TRAVEL</span></div>
+            {forecast && <div className="forecast-details" aria-live="polite">
+              <strong>{elevatedPointCount === 0 ? `All ${forecastPointCount} sampled points remain Low` : `${elevatedPointCount} of ${forecastPointCount} sampled points have elevated risk`}</strong>
+              <span>Peak wind {forecast.peak_wind_mph} mph · rain {forecast.peak_rain_in_hr} in/hr · snow {forecast.peak_snow_in_hr} in/hr</span>
+            </div>}
+            <p className="forecast-help">Slider updates the forecast overlay. Route scores use arrival times; change trip details and press Find safest route to recalculate.</p>
+          </div>
           <div className="map-notice">{plan.mode === 'sample' ? 'SAMPLE DATA' : 'LIVE DATA'} · {plan.notice}</div>
         </> : <div className="empty-map"><div className="empty-grid" /><div className="empty-content"><span className="empty-icon"><Navigation size={28} /></span><span className="eyebrow">YOUR ROUTE, RECONSIDERED</span><h2>The road ahead,<br />made clearer.</h2><p>Enter your trip details to compare truck routes against the weather waiting along each one.</p><div className="empty-features"><span><Wind size={15} /> Wind & precipitation</span><span><Gauge size={15} /> Load-aware risk</span><span><MapPin size={15} /> Arrival-time forecasts</span></div></div></div>}
       </section>

@@ -78,6 +78,10 @@ class ApiTests(TestCase):
         self.assertEqual(len(plan["routes"]), 3)
         self.assertEqual(len(plan["heatmap"]), sum(len(route["checkpoints"]) for route in plan["routes"]))
         self.assertTrue(all(len(point["levels"]) == 49 for point in plan["heatmap"]))
+        self.assertEqual(len(plan["forecast_summary"]), 49)
+        for hour, summary in enumerate(plan["forecast_summary"]):
+            self.assertEqual(summary["risk_counts"], [sum(point["levels"][hour] == score for point in plan["heatmap"]) for score in range(5)])
+            self.assertGreaterEqual(summary["peak_wind_mph"], 0)
         winner = min(plan["routes"], key=lambda route: recommendation_key(route["summary"]))
         self.assertEqual(plan["recommended_route_id"], winner["id"])
 

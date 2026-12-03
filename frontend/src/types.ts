@@ -31,5 +31,6 @@ export interface TripPlan {
   routes: Route[]
   recommended_route_id: string
   heatmap: { position: Position; levels: number[] }[]
+  forecast_summary: { risk_counts: number[]; peak_wind_mph: number; peak_rain_in_hr: number; peak_snow_in_hr: number }[]
   notice: string
 }
