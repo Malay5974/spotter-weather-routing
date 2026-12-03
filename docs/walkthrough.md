@@ -22,6 +22,8 @@ Point to severe and high-risk mile totals on the route cards, then open `backend
 
 Mention that ranking no-travel miles first is an explicit safety decision because the assessment does not specify its ordering.
 
+For a deterministic Severe example, click **Try Severe sample** below the form. The illustrative Chicago–Detroit trip uses a 40,001 lb load and shows Severe checkpoints where wind is at least 35 mph. Point out the **SAMPLE TRIP** label, then use **Return to live trip** before continuing.
+
 ## 3:15–4:30 — Show checkpoint timing and weather
 
 Open a checkpoint from the list. Point to its ETA, wind, rain, snow, and risk level. Open `backend/trips/service.py` and `backend/trips/providers.py`.

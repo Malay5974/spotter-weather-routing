@@ -11,6 +11,7 @@ Weather-aware truck route planning assessment. React + TypeScript frontend, Djan
 - Samples wind, rain, and snow at checkpoint ETAs. The map's heatmap slider shows risk across the route corridor for forecast hours 0–48.
 - Applies the assessment's thresholds and load overrides, then recommends the route with the fewest no-travel, severe, and high-risk miles; lowest average risk and shortest duration break subsequent ties.
 - Includes a **clearly labeled sample mode** for Chicago–Detroit when `ORS_API_KEY` is absent. Its routes and weather are illustrative, not live.
+- On the hosted app, **Try Severe sample** loads the illustrative Chicago–Detroit trip with a 40,001 lb load. It bypasses the live routing provider so Severe risk can be tested reliably; **Return to live trip** restores the live form.
 
 ## Run locally
 
@@ -53,6 +54,8 @@ cd frontend && npm run build
 ```
 
 `GET /api/health/` reports `sample` or `live` mode.
+
+To exercise Severe risk in the browser, click **Try Severe sample** below the trip form. Select I-94 or I-196 and inspect checkpoints around mile 125. Changing the load to 40,000 lb and pressing **Find safest route** removes the `>40,000 lb` wind override. The sample is clearly labeled and never uses live route or weather data.
 
 ## Calculation choices
 

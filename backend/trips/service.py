@@ -7,9 +7,9 @@ from .providers import geocode_ors, get_ors_routes, get_open_meteo_forecasts, we
 from .risk import classify_weather, recommendation_key, summarize_route
 
 
-def plan_trip(origin_query: str, destination_query: str, departure_at: datetime, load_weight_lb: float, spacing_miles: int) -> dict:
+def plan_trip(origin_query: str, destination_query: str, departure_at: datetime, load_weight_lb: float, spacing_miles: int, scenario: str | None = None) -> dict:
     key = os.getenv("ORS_API_KEY", "")
-    demo = not key
+    demo = scenario == "severe-sample" or not key
     if demo:
         if origin_query.strip().lower() not in ("chicago", "chicago, il", "chicago, illinois") or destination_query.strip().lower() not in ("detroit", "detroit, mi", "detroit, michigan"):
             raise ValueError("Sample mode supports Chicago, IL to Detroit, MI. Add ORS_API_KEY for other trips.")
@@ -57,6 +57,12 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
         route["summary"] = summarize_route(route["checkpoints"], route["duration_seconds"])
 
     recommended = min(routes, key=lambda route: recommendation_key(route["summary"]))
+    if scenario == "severe-sample":
+        notice = "Illustrative Severe test scenario for Chicago to Detroit. Routes and weather are not live."
+    elif demo:
+        notice = "Illustrative routes and weather for Chicago to Detroit. Add a HeiGIT API key for live trips."
+    else:
+        notice = "HeiGIT may return fewer than three routes; its hosted alternative-route limit is 100 km. Routes and forecasts are estimates."
     return {
         "mode": "sample" if demo else "live",
         "origin": origin,
@@ -69,5 +75,5 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
         "recommended_route_id": recommended["id"],
         "heatmap": heatmap,
         "forecast_summary": forecast_summary,
-        "notice": "Illustrative routes and weather for Chicago to Detroit. Add a HeiGIT API key for live trips." if demo else "HeiGIT may return fewer than three routes; its hosted alternative-route limit is 100 km. Routes and forecasts are estimates.",
+        "notice": notice,
     }

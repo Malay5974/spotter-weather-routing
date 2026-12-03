@@ -113,3 +113,23 @@ class ApiTests(TestCase):
         self.payload["destination"] = "New York, NY"
         response = self.client.post("/api/trips/plan/", data=json.dumps(self.payload), content_type="application/json")
         self.assertEqual(response.status_code, 400)
+
+    @mock.patch.dict("os.environ", {"ORS_API_KEY": "configured-test-key"})
+    @mock.patch("trips.service.geocode_ors")
+    def test_severe_sample_bypasses_live_provider_and_is_labeled(self, geocode):
+        self.payload["load_weight_lb"] = 40001
+        self.payload["scenario"] = "severe-sample"
+        response = self.client.post("/api/trips/plan/", data=json.dumps(self.payload), content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        plan = response.json()
+        self.assertEqual(plan["mode"], "sample")
+        self.assertIn("not live", plan["notice"])
+        self.assertEqual(len(plan["routes"]), 3)
+        self.assertTrue(any(point["risk"]["level"] == "severe" for route in plan["routes"] for point in route["checkpoints"]))
+        geocode.assert_not_called()
+
+    @mock.patch.dict("os.environ", {"ORS_API_KEY": "configured-test-key"})
+    def test_rejects_unknown_test_scenario(self):
+        self.payload["scenario"] = "unknown"
+        response = self.client.post("/api/trips/plan/", data=json.dumps(self.payload), content_type="application/json")
+        self.assertEqual(response.status_code, 400)

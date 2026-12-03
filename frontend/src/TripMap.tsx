@@ -4,7 +4,7 @@ import 'leaflet.heat'
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import type { Checkpoint, TripPlan, Position, RiskLevel } from './types'
 
-type HeatLayerInstance = L.Layer & { setLatLngs: (points: [number, number, number][]) => void }
+type HeatLayerInstance = L.Layer & { setLatLngs: (points: [number, number, number][]) => void; _frame?: number | null }
 const heatLeaflet = L as typeof L & { heatLayer: (points: [number, number, number][], options: Record<string, unknown>) => HeatLayerInstance }
 
 const colors: Record<RiskLevel, string> = {
@@ -33,7 +33,11 @@ function HeatLayer({ plan, hour }: { plan: TripPlan; hour: number }) {
       gradient: { 0: '#70d5a8', .25: '#a6d989', .5: '#f6ce68', .75: '#f38c5d', 1: '#dc4d64' },
     }).addTo(map)
     layerRef.current = layer
-    return () => { map.removeLayer(layer); layerRef.current = null }
+    return () => {
+      if (layer._frame != null) L.Util.cancelAnimFrame(layer._frame)
+      map.removeLayer(layer)
+      layerRef.current = null
+    }
   }, [map, plan])
   useEffect(() => {
     layerRef.current?.setLatLngs(plan.heatmap.map(point => [point.position[0], point.position[1], Math.max(.08, point.levels[hour] / 4)]))

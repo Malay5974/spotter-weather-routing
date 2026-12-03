@@ -28,6 +28,7 @@ function dominantRisk(route: Route): RiskLevel {
 }
 
 const initialDeparture = dateInputValue(new Date(Date.now() + 60 * 60 * 1000))
+type TripInput = { origin: string; destination: string; departure: string; load: string; spacing: number; scenario?: 'severe-sample' }
 
 export default function App() {
   const [origin, setOrigin] = useState('Chicago, IL')
@@ -43,20 +44,20 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [mode, setMode] = useState<'sample' | 'live' | 'loading'>('loading')
+  const [sampleScenario, setSampleScenario] = useState(false)
 
   const selectRoute = useCallback((routeId: string) => {
     setSelectedRouteId(routeId)
     setSelectedCheckpointId(null)
   }, [])
 
-  async function submitTrip(event?: React.FormEvent) {
-    event?.preventDefault()
+  async function requestTrip(input: TripInput) {
     setLoading(true)
     setError('')
     try {
       const response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? ''}/api/trips/plan/`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ origin, destination, departure_at: new Date(departure).toISOString(), load_weight_lb: Number(load), spacing_miles: spacing }),
+        body: JSON.stringify({ origin: input.origin, destination: input.destination, departure_at: new Date(input.departure).toISOString(), load_weight_lb: Number(input.load), spacing_miles: input.spacing, scenario: input.scenario }),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Unable to plan this trip.')
@@ -68,6 +69,34 @@ export default function App() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to plan this trip.')
     } finally { setLoading(false) }
+  }
+
+  function submitTrip(event: React.FormEvent) {
+    event.preventDefault()
+    void requestTrip({ origin, destination, departure, load, spacing, scenario: sampleScenario ? 'severe-sample' : undefined })
+  }
+
+  function loadSevereSample() {
+    const sampleDeparture = dateInputValue(new Date(Date.now() + 60 * 60 * 1000))
+    setOrigin('Chicago, IL')
+    setDestination('Detroit, MI')
+    setDeparture(sampleDeparture)
+    setLoad('40001')
+    setSpacing(25)
+    setSampleScenario(true)
+    setPlan(null)
+    void requestTrip({ origin: 'Chicago, IL', destination: 'Detroit, MI', departure: sampleDeparture, load: '40001', spacing: 25, scenario: 'severe-sample' })
+  }
+
+  function exitSevereSample() {
+    setSampleScenario(false)
+    setOrigin(mode === 'live' ? 'Seattle, WA' : 'Chicago, IL')
+    setDestination(mode === 'live' ? 'Tacoma, WA' : 'Detroit, MI')
+    setDeparture(dateInputValue(new Date(Date.now() + 60 * 60 * 1000)))
+    setLoad('32000')
+    setSpacing(25)
+    setPlan(null)
+    setError('')
   }
 
   useEffect(() => {
@@ -91,7 +120,7 @@ export default function App() {
     <header className="topbar">
       <div className="brand"><span className="brand-icon"><Navigation size={19} strokeWidth={2.6} /></span><span>spotter<span className="brand-dot">.</span></span></div>
       <div className="topbar-center">WEATHER-AWARE TRUCK ROUTING</div>
-      <div className="topbar-right"><span className="live-dot" />{mode === 'live' ? 'LIVE FORECAST' : mode === 'sample' ? 'SAMPLE TRIP' : 'CONNECTING'}</div>
+      <div className="topbar-right"><span className="live-dot" />{sampleScenario || plan?.mode === 'sample' ? 'SAMPLE TRIP' : mode === 'live' ? 'LIVE FORECAST' : mode === 'sample' ? 'SAMPLE TRIP' : 'CONNECTING'}</div>
     </header>
 
     <main className="workspace">
@@ -104,18 +133,22 @@ export default function App() {
           <form onSubmit={submitTrip} className="trip-form">
             <div className="form-section-title"><MapPin size={16} /> YOUR TRIP</div>
             <label className="field-label" htmlFor="origin">Origin</label>
-            <div className="input-wrap"><span className="location-dot start" /><input id="origin" value={origin} onChange={event => setOrigin(event.target.value)} required /></div>
-            <button className="swap-button" type="button" aria-label="Swap origin and destination" onClick={() => { setOrigin(destination); setDestination(origin) }}><ArrowRightLeft size={15} /></button>
+            <div className="input-wrap"><span className="location-dot start" /><input id="origin" value={origin} onChange={event => setOrigin(event.target.value)} disabled={sampleScenario} required /></div>
+            <button className="swap-button" type="button" aria-label="Swap origin and destination" disabled={sampleScenario} onClick={() => { setOrigin(destination); setDestination(origin) }}><ArrowRightLeft size={15} /></button>
             <label className="field-label" htmlFor="destination">Destination</label>
-            <div className="input-wrap"><span className="location-dot end" /><input id="destination" value={destination} onChange={event => setDestination(event.target.value)} required /></div>
+            <div className="input-wrap"><span className="location-dot end" /><input id="destination" value={destination} onChange={event => setDestination(event.target.value)} disabled={sampleScenario} required /></div>
 
             <div className="form-row">
               <div><label className="field-label" htmlFor="departure">Departure</label><div className="input-wrap"><CalendarClock size={16} className="input-icon" /><input id="departure" type="datetime-local" value={departure} onChange={event => setDeparture(event.target.value)} required /></div></div>
-              <div><label className="field-label" htmlFor="load">Load weight <span>lb</span></label><div className="input-wrap"><input id="load" type="number" min="0" max="100000" step="100" value={load} onChange={event => setLoad(event.target.value)} required /></div></div>
+              <div><label className="field-label" htmlFor="load">Load weight <span>lb</span></label><div className="input-wrap"><input id="load" type="number" min="0" max="100000" step="1" value={load} onChange={event => setLoad(event.target.value)} required /></div></div>
             </div>
 
             <div className="spacing-row"><span>Weather checkpoints</span><div className="segmented" role="group" aria-label="Checkpoint spacing">{[10, 25, 50].map(value => <button key={value} type="button" className={spacing === value ? 'active' : ''} onClick={() => setSpacing(value)}>{value} mi</button>)}</div></div>
             <button className="submit-button" type="submit" disabled={loading}>{loading ? 'Checking routes…' : 'Find safest route'}<ChevronRight size={18} /></button>
+            <div className="sample-option">
+              <button type="button" disabled={loading} onClick={sampleScenario ? exitSevereSample : loadSevereSample}>{sampleScenario ? mode === 'live' ? 'Return to live trip' : 'Return to regular sample' : 'Try Severe sample'}</button>
+              <span>{sampleScenario ? 'Illustrative Chicago–Detroit routes and weather. Change load or departure and press Find to compare.' : 'See an illustrative Severe-risk checkpoint without relying on live weather.'}</span>
+            </div>
             {error && <div className="error-message" role="alert"><AlertTriangle size={16} />{error}</div>}
           </form>
 

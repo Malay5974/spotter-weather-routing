@@ -35,7 +35,10 @@ def plan_trip_view(request):
         spacing = int(data["spacing_miles"])
         if spacing not in (10, 25, 50):
             raise ValueError("Checkpoint spacing must be 10, 25, or 50 miles.")
-        return JsonResponse(calculate_trip(origin, destination, departure, load, spacing))
+        scenario = data.get("scenario")
+        if scenario not in (None, "severe-sample"):
+            raise ValueError("Unknown test scenario.")
+        return JsonResponse(calculate_trip(origin, destination, departure, load, spacing, scenario=scenario))
     except (KeyError, TypeError, json.JSONDecodeError, OverflowError) as exc:
         return JsonResponse({"error": "Invalid trip request."}, status=400)
     except ValueError as exc:
