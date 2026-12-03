@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet.heat'
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
@@ -10,8 +10,10 @@ const heatLeaflet = L as typeof L & { heatLayer: (points: [number, number, numbe
 const colors: Record<RiskLevel, string> = {
   low: '#56b892', moderate: '#f3be59', high: '#fa8e57', severe: '#e95b64', 'no-travel': '#ae344d',
 }
-const routeColors = ['#7de2c7', '#72a9e5', '#bba6e7']
-const selectedRouteColors = ['#075b4a', '#153f83', '#573085']
+const selectedRouteColor = '#1557a6'
+const unselectedRouteColor = '#90c5ee'
+const selectedRouteStyle: L.PathOptions = { color: selectedRouteColor, weight: 7, opacity: 1, className: 'route-path' }
+const unselectedRouteStyle: L.PathOptions = { color: unselectedRouteColor, weight: 5, opacity: 1, className: 'route-path' }
 
 function FitRoutes({ plan }: { plan: TripPlan }) {
   const map = useMap()
@@ -53,6 +55,23 @@ function CheckpointMarker({ checkpoint, selected, onSelect }: { checkpoint: Chec
   </CircleMarker>
 }
 
+const RouteLine = memo(function RouteLine({ route, selected, onSelectRoute }: { route: TripPlan['routes'][number]; selected: boolean; onSelectRoute: (id: string) => void }) {
+  const lineRef = useRef<L.Polyline | null>(null)
+  const handleClick = useCallback(() => onSelectRoute(route.id), [onSelectRoute, route.id])
+  const eventHandlers = useMemo(() => ({ click: handleClick }), [handleClick])
+
+  useEffect(() => {
+    if (selected) lineRef.current?.bringToFront()
+  }, [selected])
+
+  return <Polyline
+    ref={lineRef}
+    positions={route.polyline}
+    pathOptions={selected ? selectedRouteStyle : unselectedRouteStyle}
+    eventHandlers={eventHandlers}
+  />
+})
+
 export default function TripMap({ plan, selectedRouteId, selectedCheckpointId, heatHour, showHeat, onSelectRoute, onSelectCheckpoint }: {
   plan: TripPlan
   selectedRouteId: string
@@ -63,7 +82,6 @@ export default function TripMap({ plan, selectedRouteId, selectedCheckpointId, h
   onSelectCheckpoint: (id: string) => void
 }) {
   const selectedRoute = plan.routes.find(route => route.id === selectedRouteId) ?? plan.routes[0]
-  const selectedRouteIndex = plan.routes.findIndex(route => route.id === selectedRoute.id)
   return <MapContainer className="map" center={plan.origin.position} zoom={7} zoomControl={false} scrollWheelZoom>
     <TileLayer
       attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -72,24 +90,12 @@ export default function TripMap({ plan, selectedRouteId, selectedCheckpointId, h
     />
     <FitRoutes plan={plan} />
     {showHeat && <HeatLayer plan={plan} hour={heatHour} />}
-    {plan.routes.map((route, index) => route.id !== selectedRoute.id && <Polyline
+    {plan.routes.map(route => <RouteLine
       key={route.id}
-      positions={route.polyline}
-      pathOptions={{ color: routeColors[index % routeColors.length], weight: 4, opacity: .7 }}
-      eventHandlers={{ click: () => onSelectRoute(route.id) }}
+      route={route}
+      selected={route.id === selectedRoute.id}
+      onSelectRoute={onSelectRoute}
     />)}
-    <Polyline
-      key={`${selectedRoute.id}-outline`}
-      positions={selectedRoute.polyline}
-      interactive={false}
-      pathOptions={{ color: '#f5fff9', weight: 11, opacity: .95 }}
-    />
-    <Polyline
-      key={`${selectedRoute.id}-selected`}
-      positions={selectedRoute.polyline}
-      pathOptions={{ color: selectedRouteColors[selectedRouteIndex % selectedRouteColors.length], weight: 6, opacity: 1 }}
-      eventHandlers={{ click: () => onSelectRoute(selectedRoute.id) }}
-    />
     <CircleMarker center={plan.origin.position as Position} radius={9} pathOptions={{ color: '#fff', weight: 3, fillColor: '#213c4b', fillOpacity: 1 }}><Tooltip permanent direction="top">Start</Tooltip></CircleMarker>
     <CircleMarker center={plan.destination.position as Position} radius={9} pathOptions={{ color: '#fff', weight: 3, fillColor: '#213c4b', fillOpacity: 1 }}><Tooltip permanent direction="top">Finish</Tooltip></CircleMarker>
     {selectedRoute.checkpoints.slice(1, -1).map(checkpoint => <CheckpointMarker

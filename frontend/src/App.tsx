@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowRightLeft, CalendarClock, Check, ChevronRight, CloudSun, Gauge, Layers3, MapPin, Navigation, Wind } from 'lucide-react'
 import TripMap from './TripMap'
 import type { Checkpoint, RiskLevel, Route, TripPlan } from './types'
@@ -43,6 +43,11 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [mode, setMode] = useState<'sample' | 'live' | 'loading'>('loading')
+
+  const selectRoute = useCallback((routeId: string) => {
+    setSelectedRouteId(routeId)
+    setSelectedCheckpointId(null)
+  }, [])
 
   async function submitTrip(event?: React.FormEvent) {
     event?.preventDefault()
@@ -118,14 +123,13 @@ export default function App() {
             <div className="results-header"><div><div className="eyebrow">YOUR OPTIONS <span>02 / 03</span></div><h2>Routes compared</h2></div><span className="route-count">{plan.routes.length} routes</span></div>
             {plan.routes.length < 3 && <p className="route-note">The routing provider found {plan.routes.length} distinct {plan.routes.length === 1 ? 'route' : 'routes'} for this trip.</p>}
             <p className="ranking-note">Recommended by fewest no-travel, severe, and high-risk miles; then average risk and travel time.</p>
-            <div className="route-list">{plan.routes.map((route, index) => {
+            <div className="route-list">{plan.routes.map(route => {
               const active = route.id === selectedRouteId
               const best = route.id === plan.recommended_route_id
               const risk = dominantRisk(route)
-              return <button type="button" key={route.id} className={`route-card ${active ? 'selected' : ''}`} onClick={() => { setSelectedRouteId(route.id); setSelectedCheckpointId(null) }}>
-                <div className="route-card-top"><span className="route-line" style={{ backgroundColor: ['#7de2c7', '#72a9e5', '#bba6e7'][index % 3] }} /><span className="route-name">{route.name}</span>{best && <span className="best-badge"><Check size={12} /> BEST ROUTE</span>}</div>
+              return <button type="button" key={route.id} aria-pressed={active} className={`route-card ${active ? 'selected' : ''}`} onClick={() => selectRoute(route.id)}>
+                <div className="route-card-top"><span className="route-name">{route.name}</span>{best && <span className="best-badge"><Check size={12} /> BEST ROUTE</span>}</div>
                 <div className="route-metrics"><strong>{formatDuration(route.duration_seconds)}</strong><span>{Math.round(route.distance_miles)} mi</span><span className={`risk-tag risk-${risk}`}>{riskNames[risk]}</span></div>
-                <div className="risk-track" aria-label="Risk miles by level">{riskOrder.map(level => <span key={level} className={`risk-${level}`} style={{ width: `${Math.max(0, route.summary.risk_miles[level] / route.distance_miles * 100)}%` }} title={`${riskNames[level]}: ${route.summary.risk_miles[level]} mi`} />)}</div>
                 <div className="route-bottom"><span>{route.summary.risk_miles['no-travel'] > 0 ? `${route.summary.risk_miles['no-travel']} no-travel mi · ` : ''}{route.summary.risk_miles['severe']} severe mi · {route.summary.risk_miles['high']} high mi</span><ChevronRight size={16} /></div>
               </button>
             })}</div>
@@ -145,7 +149,7 @@ export default function App() {
 
       <section className="map-pane">
         {plan ? <>
-          <TripMap plan={plan} selectedRouteId={selectedRouteId} selectedCheckpointId={selectedCheckpointId} heatHour={heatHour} showHeat={showHeat} onSelectRoute={setSelectedRouteId} onSelectCheckpoint={setSelectedCheckpointId} />
+          <TripMap plan={plan} selectedRouteId={selectedRouteId} selectedCheckpointId={selectedCheckpointId} heatHour={heatHour} showHeat={showHeat} onSelectRoute={selectRoute} onSelectCheckpoint={setSelectedCheckpointId} />
           <div className="map-top-left"><span className="map-kicker">TRIP OVERVIEW</span><strong>{plan.origin.label} <span>→</span> {plan.destination.label}</strong><small>{formatTime(plan.departure_at)} departure · {Math.round(plan.load_weight_lb).toLocaleString()} lb load</small></div>
           <button className={`heat-toggle ${showHeat ? 'on' : ''}`} type="button" onClick={() => setShowHeat(!showHeat)}><Layers3 size={16} /> Weather heatmap <span>{showHeat ? 'ON' : 'OFF'}</span></button>
           {selectedCheckpoint && <CheckpointPopup checkpoint={selectedCheckpoint} onClose={() => setSelectedCheckpointId(null)} />}

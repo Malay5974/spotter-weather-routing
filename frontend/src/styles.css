@@ -399,8 +399,8 @@ h1 span {
 }
 
 .route-card.selected {
-    border-color: #8ae0c1;
-    background: #19313b
+    border-color: #6d8b99;
+    background: #1a2d38
 }
 
 .route-card-top {
@@ -408,13 +408,6 @@ h1 span {
     align-items: center;
     gap: 8px;
     min-width: 0
-}
-
-.route-line {
-    width: 16px;
-    height: 4px;
-    border-radius: 2px;
-    flex: none
 }
 
 .route-name {
@@ -430,7 +423,7 @@ h1 span {
     align-items: center;
     gap: 3px;
     margin-left: auto;
-    color: #9de7cb;
+    color: #adc0c8;
     font-size: 9px;
     font-weight: 800;
     letter-spacing: .4px;
@@ -491,33 +484,9 @@ h1 span {
     background: #7e2f41
 }
 
-.risk-track {
-    display: flex;
-    height: 5px;
-    width: 100%;
-    overflow: hidden;
-    border-radius: 5px;
-    background: #2a424a
-}
-
-.risk-track .risk-low {
-    background: #59b992
-}
-
-.risk-track .risk-moderate {
-    background: #f0bf61
-}
-
-.risk-track .risk-high {
-    background: #f28c58
-}
-
-.risk-track .risk-severe {
-    background: #e95c64
-}
-
-.risk-track .risk-no-travel {
-    background: #ab344d
+.sidebar .risk-tag {
+    color: #c6d4d8;
+    background: #263b46
 }
 
 .route-bottom {
@@ -559,6 +528,10 @@ h1 span {
     height: 100%;
     z-index: 0;
     filter: saturate(.7) brightness(.88)
+}
+
+.leaflet-overlay-pane path.route-path {
+    transition: stroke .2s ease, stroke-width .2s ease
 }
 
 .leaflet-container {
