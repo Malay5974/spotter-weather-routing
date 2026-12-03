@@ -2,6 +2,8 @@
 
 Weather-aware truck route planning assessment. React + TypeScript frontend, Django API, HeiGIT openrouteservice heavy-goods-vehicle routing, Open-Meteo forecasts, and a Leaflet map.
 
+**Live app:** [spotter-web-rho.vercel.app](https://spotter-web-rho.vercel.app) · **API health:** [spotter-api-ten.vercel.app/api/health/](https://spotter-api-ten.vercel.app/api/health/)
+
 ## What it does
 
 - Accepts origin, destination, departure time, load weight, and 10/25/50-mile checkpoint spacing.
@@ -87,8 +89,4 @@ Use the public production aliases for cross-origin API calls. Team-scoped Vercel
 
 ## Walkthrough outline (5–10 minutes)
 
-1. Show the form and explain checkpoint spacing and load weight.
-2. Plan a nearby live trip and compare the route cards, map, ETAs, and risk miles.
-3. Open checkpoints, move the 0–48 hour slider, and explain the heatmap.
-4. Show one threshold test and the route ranking code.
-5. Explain the 100 km alternatives limit, sample mode, and deployment setup.
+See [docs/walkthrough.md](docs/walkthrough.md) for a ready-to-record 7-minute script.

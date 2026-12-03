@@ -12,8 +12,9 @@ function dateInputValue(date: Date) {
 }
 
 function formatDuration(seconds: number) {
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.round(seconds % 3600 / 60)
+  const totalMinutes = Math.round(seconds / 60)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
   return `${hours}h ${minutes.toString().padStart(2, '0')}m`
 }
 
@@ -154,5 +155,5 @@ export default function App() {
 }
 
 function CheckpointPopup({ checkpoint, onClose }: { checkpoint: Checkpoint; onClose: () => void }) {
-  return <div className="checkpoint-popup"><button className="popup-close" onClick={onClose} aria-label="Close checkpoint">×</button><span className="map-kicker">CHECKPOINT · MILE {Math.round(checkpoint.mile)}</span><div className="checkpoint-heading"><strong>{formatTime(checkpoint.eta)}</strong><span className={`risk-tag risk-${checkpoint.risk.level}`}>{riskNames[checkpoint.risk.level]}</span></div><div className="checkpoint-stats"><div><Wind size={15} /><span>Wind</span><strong>{checkpoint.weather.wind_mph} mph</strong></div><div><CloudSun size={15} /><span>Rain</span><strong>{checkpoint.weather.rain_in_hr} in/hr</strong></div><div><CloudSun size={15} /><span>Snow</span><strong>{checkpoint.weather.snow_in_hr} in/hr</strong></div></div><small>Risk driven by {checkpoint.risk.drivers.join(' & ')} at estimated arrival.</small></div>
+  return <div className="checkpoint-popup"><button className="popup-close" onClick={onClose} aria-label="Close checkpoint">×</button><span className="map-kicker">CHECKPOINT · MILE {Math.round(checkpoint.mile)}</span><div className="checkpoint-heading"><strong>{formatTime(checkpoint.eta)}</strong><span className={`risk-tag risk-${checkpoint.risk.level}`}>{riskNames[checkpoint.risk.level]}</span></div><div className="checkpoint-stats"><div><Wind size={15} /><span>Wind</span><strong>{checkpoint.weather.wind_mph} mph</strong></div><div><CloudSun size={15} /><span>Rain</span><strong>{checkpoint.weather.rain_in_hr} in/hr</strong></div><div><CloudSun size={15} /><span>Snow</span><strong>{checkpoint.weather.snow_in_hr} in/hr</strong></div></div><small>{checkpoint.risk.score === 0 ? 'No elevated weather risk at estimated arrival.' : `Risk driven by ${checkpoint.risk.drivers.join(' & ')} at estimated arrival.`}</small></div>
 }
