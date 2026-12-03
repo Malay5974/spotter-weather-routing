@@ -71,16 +71,17 @@ cd frontend && npm run build
 
 ## Deployment
 
-The repo includes `render.yaml` for the Django API. Deploy `frontend/` as a Vite static app on Vercel or another static host. Set:
+This repository is configured as two Vercel projects from the same `main` branch: `spotter-api` with root directory `backend/` (Django), and `spotter-web` with root directory `frontend/` (Vite). A `render.yaml` is also included if the API needs to move to Render. Set:
 
 | Location | Variable | Value |
 | --- | --- | --- |
 | API host | `ORS_API_KEY` | Personal HeiGIT key, server-side only |
+| API host | `DJANGO_SECRET_KEY` | Long random secret |
 | API host | `CORS_ALLOWED_ORIGINS` | Exact frontend origin, e.g. `https://your-app.vercel.app` |
-| API host | `DJANGO_ALLOWED_HOSTS` | API hostname (the Render blueprint sets `.onrender.com`) |
-| Frontend host | `VITE_API_BASE_URL` | API origin, e.g. `https://your-api.onrender.com` |
+| API host | `DJANGO_ALLOWED_HOSTS` | `.vercel.app` for Vercel, or `.onrender.com` for Render |
+| Frontend host | `VITE_API_BASE_URL` | API origin, e.g. `https://your-api.vercel.app` |
 
-After deployment, check `/api/health/`, submit a nearby trip such as Seattle–Tacoma, inspect the three routes, move the forecast slider, and open a checkpoint. Rotate any API key that has been shared in chat before publishing.
+Environment changes require a new deployment. After deployment, check `/api/health/`, submit a nearby trip such as Seattle–Tacoma, inspect the three routes, move the forecast slider, and open a checkpoint. Rotate any API key that has been shared in chat.
 
 ## Walkthrough outline (5–10 minutes)
 
