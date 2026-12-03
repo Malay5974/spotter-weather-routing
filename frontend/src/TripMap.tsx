@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet.heat'
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import type { Checkpoint, TripPlan, Position, RiskLevel } from './types'
 
-const heatLeaflet = L as typeof L & { heatLayer: (points: [number, number, number][], options: Record<string, unknown>) => L.Layer }
+type HeatLayerInstance = L.Layer & { setLatLngs: (points: [number, number, number][]) => void }
+const heatLeaflet = L as typeof L & { heatLayer: (points: [number, number, number][], options: Record<string, unknown>) => HeatLayerInstance }
 
 const colors: Record<RiskLevel, string> = {
   low: '#56b892', moderate: '#f3be59', high: '#fa8e57', severe: '#e95b64', 'no-travel': '#ae344d',
@@ -22,14 +23,18 @@ function FitRoutes({ plan }: { plan: TripPlan }) {
 
 function HeatLayer({ plan, hour }: { plan: TripPlan; hour: number }) {
   const map = useMap()
+  const layerRef = useRef<HeatLayerInstance | null>(null)
   useEffect(() => {
-    const points = plan.heatmap.map(point => [point.position[0], point.position[1], Math.max(.08, point.levels[hour] / 4)] as [number, number, number])
-    const layer = heatLeaflet.heatLayer(points, {
+    const layer = heatLeaflet.heatLayer([], {
       radius: 31, blur: 24, maxZoom: 11, minOpacity: .42,
       gradient: { 0: '#70d5a8', .25: '#a6d989', .5: '#f6ce68', .75: '#f38c5d', 1: '#dc4d64' },
     }).addTo(map)
-    return () => { map.removeLayer(layer) }
-  }, [map, plan, hour])
+    layerRef.current = layer
+    return () => { map.removeLayer(layer); layerRef.current = null }
+  }, [map, plan])
+  useEffect(() => {
+    layerRef.current?.setLatLngs(plan.heatmap.map(point => [point.position[0], point.position[1], Math.max(.08, point.levels[hour] / 4)]))
+  }, [plan, hour])
   return null
 }
 
