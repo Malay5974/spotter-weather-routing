@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ArrowRightLeft, CalendarClock, Check, ChevronRight, CloudSun, Gauge, Layers3, MapPin, Navigation, Wind } from 'lucide-react'
 import TripMap from './TripMap'
 import type { Checkpoint, RiskLevel, Route, TripPlan } from './types'
@@ -22,6 +22,10 @@ function formatTime(iso: string) {
   return new Date(iso).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 }
 
+function formatWeather(value: number) {
+  return Number(value.toFixed(3))
+}
+
 function dominantRisk(route: Route): RiskLevel {
   const miles = route.summary.risk_miles
   return riskOrder.slice().reverse().find(level => miles[level] > 0) ?? 'low'
@@ -30,13 +34,18 @@ function dominantRisk(route: Route): RiskLevel {
 const initialDeparture = dateInputValue(new Date(Date.now() + 60 * 60 * 1000))
 type TripInput = { origin: string; destination: string; departure: string; load: string; spacing: number; scenario?: 'severe-sample' }
 
+function tripKey(input: TripInput) {
+  return JSON.stringify([input.origin.trim(), input.destination.trim(), input.departure, input.load, input.spacing, input.scenario ?? null])
+}
+
 export default function App() {
   const [origin, setOrigin] = useState('Chicago, IL')
   const [destination, setDestination] = useState('Detroit, MI')
   const [departure, setDeparture] = useState(initialDeparture)
   const [load, setLoad] = useState('32000')
   const [spacing, setSpacing] = useState(25)
-  const [plan, setPlan] = useState<TripPlan | null>(null)
+  const [storedPlan, setStoredPlan] = useState<TripPlan | null>(null)
+  const [planKey, setPlanKey] = useState('')
   const [selectedRouteId, setSelectedRouteId] = useState('')
   const [selectedCheckpointId, setSelectedCheckpointId] = useState<string | null>(null)
   const [heatHour, setHeatHour] = useState(0)
@@ -45,6 +54,13 @@ export default function App() {
   const [error, setError] = useState('')
   const [mode, setMode] = useState<'sample' | 'live' | 'loading'>('loading')
   const [sampleScenario, setSampleScenario] = useState(false)
+  const lastPlanRef = useRef<{ key: string; result: TripPlan; fetchedAt: number } | null>(null)
+  const activeRequestRef = useRef<string | null>(null)
+  const locationsEditedRef = useRef(false)
+  const formKey = tripKey({ origin, destination, departure, load, spacing, scenario: sampleScenario ? 'severe-sample' : undefined })
+  const formKeyRef = useRef(formKey)
+  formKeyRef.current = formKey
+  const plan = planKey === formKey ? storedPlan : null
 
   const selectRoute = useCallback((routeId: string) => {
     setSelectedRouteId(routeId)
@@ -52,6 +68,21 @@ export default function App() {
   }, [])
 
   async function requestTrip(input: TripInput) {
+    const key = tripKey(input)
+    if (activeRequestRef.current === key) return
+    const cached = lastPlanRef.current
+    if (cached?.key === key && Date.now() - cached.fetchedAt < 30_000) {
+      activeRequestRef.current = null
+      setLoading(false)
+      setStoredPlan(cached.result)
+      setPlanKey(key)
+      setSelectedRouteId(cached.result.recommended_route_id)
+      setSelectedCheckpointId(null)
+      setHeatHour(0)
+      setError('')
+      return
+    }
+    activeRequestRef.current = key
     setLoading(true)
     setError('')
     try {
@@ -61,14 +92,24 @@ export default function App() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Unable to plan this trip.')
+      if (activeRequestRef.current !== key || formKeyRef.current !== key) return
       const result = data as TripPlan
-      setPlan(result)
+      lastPlanRef.current = { key, result, fetchedAt: Date.now() }
+      setStoredPlan(result)
+      setPlanKey(key)
       setSelectedRouteId(result.recommended_route_id)
       setSelectedCheckpointId(null)
       setHeatHour(0)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to plan this trip.')
-    } finally { setLoading(false) }
+      if (activeRequestRef.current === key && formKeyRef.current === key) {
+        setError(cause instanceof Error ? cause.message : 'Unable to plan this trip.')
+      }
+    } finally {
+      if (activeRequestRef.current === key) {
+        activeRequestRef.current = null
+        setLoading(false)
+      }
+    }
   }
 
   function submitTrip(event: React.FormEvent) {
@@ -84,7 +125,8 @@ export default function App() {
     setLoad('40001')
     setSpacing(25)
     setSampleScenario(true)
-    setPlan(null)
+    locationsEditedRef.current = true
+    setStoredPlan(null)
     void requestTrip({ origin: 'Chicago, IL', destination: 'Detroit, MI', departure: sampleDeparture, load: '40001', spacing: 25, scenario: 'severe-sample' })
   }
 
@@ -95,7 +137,8 @@ export default function App() {
     setDeparture(dateInputValue(new Date(Date.now() + 60 * 60 * 1000)))
     setLoad('32000')
     setSpacing(25)
-    setPlan(null)
+    locationsEditedRef.current = true
+    setStoredPlan(null)
     setError('')
   }
 
@@ -104,7 +147,7 @@ export default function App() {
       .then(response => response.json())
       .then(data => {
         setMode(data.mode === 'live' ? 'live' : 'sample')
-        if (data.mode === 'live') { setOrigin('Seattle, WA'); setDestination('Tacoma, WA') }
+        if (data.mode === 'live' && !locationsEditedRef.current) { setOrigin('Seattle, WA'); setDestination('Tacoma, WA') }
       })
       .catch(() => setError('The API is unavailable. Start the Django server and reload the page.'))
   }, [])
@@ -133,10 +176,10 @@ export default function App() {
           <form onSubmit={submitTrip} className="trip-form">
             <div className="form-section-title"><MapPin size={16} /> YOUR TRIP</div>
             <label className="field-label" htmlFor="origin">Origin</label>
-            <div className="input-wrap"><span className="location-dot start" /><input id="origin" value={origin} onChange={event => setOrigin(event.target.value)} disabled={sampleScenario} required /></div>
-            <button className="swap-button" type="button" aria-label="Swap origin and destination" disabled={sampleScenario} onClick={() => { setOrigin(destination); setDestination(origin) }}><ArrowRightLeft size={15} /></button>
+            <div className="input-wrap"><span className="location-dot start" /><input id="origin" value={origin} onChange={event => { locationsEditedRef.current = true; setOrigin(event.target.value) }} disabled={sampleScenario} required /></div>
+            <button className="swap-button" type="button" aria-label="Swap origin and destination" disabled={sampleScenario} onClick={() => { locationsEditedRef.current = true; setOrigin(destination); setDestination(origin) }}><ArrowRightLeft size={15} /></button>
             <label className="field-label" htmlFor="destination">Destination</label>
-            <div className="input-wrap"><span className="location-dot end" /><input id="destination" value={destination} onChange={event => setDestination(event.target.value)} disabled={sampleScenario} required /></div>
+            <div className="input-wrap"><span className="location-dot end" /><input id="destination" value={destination} onChange={event => { locationsEditedRef.current = true; setDestination(event.target.value) }} disabled={sampleScenario} required /></div>
 
             <div className="form-row">
               <div><label className="field-label" htmlFor="departure">Departure</label><div className="input-wrap"><CalendarClock size={16} className="input-icon" /><input id="departure" type="datetime-local" value={departure} onChange={event => setDeparture(event.target.value)} required /></div></div>
@@ -192,7 +235,7 @@ export default function App() {
             <div className="forecast-legend"><span>LOW RISK</span><div className="legend-gradient" /><span>NO TRAVEL</span></div>
             {forecast && <div className="forecast-details" aria-live="polite">
               <strong>{elevatedPointCount === 0 ? `All ${forecastPointCount} sampled points remain Low` : `${elevatedPointCount} of ${forecastPointCount} sampled points have elevated risk`}</strong>
-              <span>Peak wind {forecast.peak_wind_mph} mph · rain {forecast.peak_rain_in_hr} in/hr · snow {forecast.peak_snow_in_hr} in/hr</span>
+              <span>Peak wind {formatWeather(forecast.peak_wind_mph)} mph · rain {formatWeather(forecast.peak_rain_in_hr)} in/hr · snow {formatWeather(forecast.peak_snow_in_hr)} in/hr</span>
             </div>}
             <p className="forecast-help">Slider updates the forecast overlay. Route scores use arrival times; change trip details and press Find safest route to recalculate.</p>
           </div>
@@ -204,5 +247,5 @@ export default function App() {
 }
 
 function CheckpointPopup({ checkpoint, onClose }: { checkpoint: Checkpoint; onClose: () => void }) {
-  return <div className="checkpoint-popup"><button className="popup-close" onClick={onClose} aria-label="Close checkpoint">×</button><span className="map-kicker">CHECKPOINT · MILE {Math.round(checkpoint.mile)}</span><div className="checkpoint-heading"><strong>{formatTime(checkpoint.eta)}</strong><span className={`risk-tag risk-${checkpoint.risk.level}`}>{riskNames[checkpoint.risk.level]}</span></div><div className="checkpoint-stats"><div><Wind size={15} /><span>Wind</span><strong>{checkpoint.weather.wind_mph} mph</strong></div><div><CloudSun size={15} /><span>Rain</span><strong>{checkpoint.weather.rain_in_hr} in/hr</strong></div><div><CloudSun size={15} /><span>Snow</span><strong>{checkpoint.weather.snow_in_hr} in/hr</strong></div></div><small>{checkpoint.risk.score === 0 ? 'No elevated weather risk at estimated arrival.' : `Risk driven by ${checkpoint.risk.drivers.join(' & ')} at estimated arrival.`}</small></div>
+  return <div className="checkpoint-popup"><button className="popup-close" onClick={onClose} aria-label="Close checkpoint">×</button><span className="map-kicker">CHECKPOINT · MILE {Math.round(checkpoint.mile)}</span><div className="checkpoint-heading"><strong>{formatTime(checkpoint.eta)}</strong><span className={`risk-tag risk-${checkpoint.risk.level}`}>{riskNames[checkpoint.risk.level]}</span></div><div className="checkpoint-stats"><div><Wind size={15} /><span>Wind</span><strong>{formatWeather(checkpoint.weather.wind_mph)} mph</strong></div><div><CloudSun size={15} /><span>Rain</span><strong>{formatWeather(checkpoint.weather.rain_in_hr)} in/hr</strong></div><div><CloudSun size={15} /><span>Snow</span><strong>{formatWeather(checkpoint.weather.snow_in_hr)} in/hr</strong></div></div><small>{checkpoint.risk.score === 0 ? 'No elevated weather risk at estimated arrival.' : `Risk driven by ${checkpoint.risk.drivers.join(' & ')} at estimated arrival.`}</small></div>
 }

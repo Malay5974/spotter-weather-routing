@@ -27,8 +27,9 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
     if len(all_checkpoints) > 250:
         raise ValueError("Trip is too long for this checkpoint spacing. Select 25 or 50 miles.")
 
-    forecasts = [] if demo else get_open_meteo_forecasts([point["position"] for point in all_checkpoints])
-    forecast_by_id = {point["id"]: forecast for point, forecast in zip(all_checkpoints, forecasts)}
+    unique_positions = list(dict.fromkeys(tuple(point["position"]) for point in all_checkpoints))
+    forecasts = [] if demo else get_open_meteo_forecasts([list(position) for position in unique_positions])
+    forecast_by_position = dict(zip(unique_positions, forecasts))
     forecast_start = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     heatmap = []
     forecast_summary = [
@@ -38,7 +39,7 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
     for route in routes:
         for checkpoint in route["checkpoints"]:
             eta = datetime.fromisoformat(checkpoint["eta"])
-            source = forecast_by_id.get(checkpoint["id"])
+            source = forecast_by_position.get(tuple(checkpoint["position"]))
             weather = demo_weather(checkpoint["position"], eta) if demo else weather_at(source, eta)
             checkpoint["weather"] = weather
             checkpoint["risk"] = classify_weather(**weather, load_weight_lb=load_weight_lb)

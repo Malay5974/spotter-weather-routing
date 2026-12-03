@@ -113,6 +113,6 @@ def weather_at(forecast: dict, eta: datetime) -> dict:
         values = {"wind_mph": hourly["wind_speed_10m"][index], "rain_in_hr": hourly["rain"][index] + hourly["showers"][index], "snow_in_hr": hourly["snowfall"][index] / 2.54}
         if any(value is None for value in values.values()):
             raise ValueError("missing value")
-        return {key: round(value, 2) for key, value in values.items()}
+        return values
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise ProviderError("Weather forecast is incomplete at a checkpoint.") from exc

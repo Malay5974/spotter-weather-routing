@@ -5,7 +5,7 @@ from unittest import TestCase, mock
 import requests
 from django.test import Client
 
-from .geo import checkpoints_for_route
+from .geo import checkpoints_for_route, point_at_fraction
 from .providers import ProviderError, _get_json, weather_at
 from .risk import classify_weather, recommendation_key, summarize_route
 
@@ -53,6 +53,13 @@ class RouteSamplingTests(TestCase):
         self.assertEqual([point["mile"] for point in points], [0, 25, 50, 55])
         self.assertEqual(datetime.fromisoformat(points[-1]["eta"]), start + timedelta(seconds=5500))
 
+    def test_route_sampling_handles_repeated_polyline_points(self):
+        points = [[0, 0], [0, 0], [0, 1], [0, 2]]
+        self.assertEqual(point_at_fraction(points, .5), [0, 1])
+        route = {"id": "x", "distance_miles": 20, "duration_seconds": 1200, "polyline": points}
+        checkpoints = checkpoints_for_route(route, 10, datetime(2026, 1, 1, tzinfo=timezone.utc))
+        self.assertEqual(checkpoints[1]["position"], [0, 1])
+
 
 class WeatherProviderTests(TestCase):
     @mock.patch("trips.providers.requests.get")
@@ -81,6 +88,13 @@ class WeatherProviderTests(TestCase):
         forecast = {"hourly": {"time": ["2026-01-01T12:00"], "wind_speed_10m": [35], "rain": [.1], "showers": [.15], "snowfall": [2.54]}}
         weather = weather_at(forecast, datetime(2026, 1, 1, 12, tzinfo=timezone.utc))
         self.assertEqual(weather, {"wind_mph": 35, "rain_in_hr": .25, "snow_in_hr": 1})
+
+    def test_weather_below_threshold_stays_low_without_premature_rounding(self):
+        forecast = {"hourly": {"time": ["2026-01-01T12:00"], "wind_speed_10m": [24.996], "rain": [.096], "showers": [0], "snowfall": [0]}}
+        weather = weather_at(forecast, datetime(2026, 1, 1, 12, tzinfo=timezone.utc))
+        self.assertEqual(weather["wind_mph"], 24.996)
+        self.assertEqual(weather["rain_in_hr"], .096)
+        self.assertEqual(classify_weather(**weather, load_weight_lb=0)["level"], "low")
 
 
 class ApiTests(TestCase):
@@ -133,3 +147,23 @@ class ApiTests(TestCase):
         self.payload["scenario"] = "unknown"
         response = self.client.post("/api/trips/plan/", data=json.dumps(self.payload), content_type="application/json")
         self.assertEqual(response.status_code, 400)
+
+    @mock.patch.dict("os.environ", {"ORS_API_KEY": "configured-test-key"})
+    @mock.patch("trips.service.weather_at", return_value={"wind_mph": 0, "rain_in_hr": 0, "snow_in_hr": 0})
+    @mock.patch("trips.service.get_open_meteo_forecasts", return_value=[{}, {}])
+    @mock.patch("trips.service.get_ors_routes")
+    @mock.patch("trips.service.geocode_ors")
+    def test_shared_route_endpoints_use_one_forecast_per_position(self, geocode, routes, forecasts, _weather):
+        geocode.side_effect = [
+            {"label": "Start", "position": [0, 0]},
+            {"label": "Finish", "position": [0, 1]},
+        ]
+        routes.return_value = [
+            {"id": f"route-{index}", "name": f"Route {index}", "distance_miles": 10, "duration_seconds": 600, "polyline": [[0, 0], [0, 1]]}
+            for index in range(2)
+        ]
+        self.payload.update({"origin": "Start", "destination": "Finish"})
+        response = self.client.post("/api/trips/plan/", data=json.dumps(self.payload), content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["heatmap"]), 4)
+        forecasts.assert_called_once_with([[0, 0], [0, 1]])

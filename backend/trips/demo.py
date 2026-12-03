@@ -26,4 +26,4 @@ def demo_weather(position: list[float], at: datetime) -> dict:
     wind = 15 + 21 * storm + 9 * northern + 4 * sin((hour + lon) / 4)
     rain = max(0, .035 + .28 * storm + .09 * northern + .04 * sin((hour + lat) / 3))
     snow = max(0, .06 * northern + .02 * storm - .05 * southern)
-    return {"wind_mph": round(max(0, wind), 2), "rain_in_hr": round(rain, 2), "snow_in_hr": round(snow, 2)}
+    return {"wind_mph": max(0, wind), "rain_in_hr": rain, "snow_in_hr": snow}
