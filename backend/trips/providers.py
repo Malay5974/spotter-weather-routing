@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from time import sleep
 
 import requests
 
@@ -12,15 +13,21 @@ class ProviderError(Exception):
 
 
 def _get_json(url: str, params: dict, headers: dict | None = None, provider: str = "Provider"):
-    try:
-        response = requests.get(url, params=params, headers=headers, timeout=TIMEOUT)
-        response.raise_for_status()
-        return response.json()
-    except requests.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else "unknown"
-        raise ProviderError(f"{provider} request failed (HTTP {status}).") from exc
-    except (requests.RequestException, ValueError) as exc:
-        raise ProviderError(f"{provider} request failed: {type(exc).__name__}") from exc
+    for attempt in range(2):
+        try:
+            response = requests.get(url, params=params, headers=headers, timeout=TIMEOUT)
+            response.raise_for_status()
+            return response.json()
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else None
+            if attempt == 0 and status in (500, 502, 503, 504):
+                sleep(0.5)
+                continue
+            if status == 429:
+                raise ProviderError(f"{provider} rate limit reached (HTTP 429). Try again shortly.") from exc
+            raise ProviderError(f"{provider} request failed (HTTP {status or 'unknown'}).") from exc
+        except (requests.RequestException, ValueError) as exc:
+            raise ProviderError(f"{provider} request failed: {type(exc).__name__}") from exc
 
 
 def geocode_ors(query: str, key: str) -> dict:

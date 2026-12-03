@@ -60,9 +60,22 @@ class WeatherProviderTests(TestCase):
         response = get.return_value
         response.status_code = 429
         response.raise_for_status.side_effect = requests.HTTPError(response=response)
-        with self.assertRaisesRegex(ProviderError, r"Open-Meteo weather request failed \(HTTP 429\)") as error:
+        with self.assertRaisesRegex(ProviderError, r"Open-Meteo weather rate limit reached \(HTTP 429\)") as error:
             _get_json("https://api.open-meteo.com/v1/forecast", {}, {"Authorization": "secret"}, provider="Open-Meteo weather")
         self.assertNotIn("secret", str(error.exception))
+        self.assertEqual(get.call_count, 1)
+
+    @mock.patch("trips.providers.sleep")
+    @mock.patch("trips.providers.requests.get")
+    def test_temporary_provider_server_error_is_retried_once(self, get, sleep_mock):
+        failed = mock.Mock(status_code=503)
+        failed.raise_for_status.side_effect = requests.HTTPError(response=failed)
+        success = mock.Mock()
+        success.json.return_value = {"features": []}
+        get.side_effect = [failed, success]
+        self.assertEqual(_get_json("https://api.heigit.org/pelias/v1/search", {}, provider="HeiGIT geocoding"), {"features": []})
+        self.assertEqual(get.call_count, 2)
+        sleep_mock.assert_called_once_with(0.5)
 
     def test_hourly_snowfall_is_converted_from_centimeters_to_inches(self):
         forecast = {"hourly": {"time": ["2026-01-01T12:00"], "wind_speed_10m": [35], "rain": [.1], "showers": [.15], "snowfall": [2.54]}}
