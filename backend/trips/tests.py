@@ -44,6 +44,11 @@ class RiskRulesTests(TestCase):
             {"mile": 20, "risk": {"score": 2}},
         ], 3600)["risk_miles"]["severe"] == 10
 
+    def test_average_risk_breaks_weather_mile_tie_before_travel_time(self):
+        faster = {"risk_miles": {"no-travel": 0, "severe": 0, "high": 25}, "average_risk": .35, "duration_seconds": 4 * 3600 + 37 * 60}
+        lower_average_risk = {"risk_miles": {"no-travel": 0, "severe": 0, "high": 25}, "average_risk": .28, "duration_seconds": 5 * 3600 + 42 * 60}
+        self.assertLess(recommendation_key(lower_average_risk), recommendation_key(faster))
+
 
 class RouteSamplingTests(TestCase):
     def test_spacing_includes_origin_and_destination(self):

@@ -530,7 +530,8 @@ h1 span {
 }
 
 .route-bottom svg {
-    color: #759ca6
+    color: #759ca6;
+    flex: none
 }
 
 .side-hint {

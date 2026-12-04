@@ -198,7 +198,7 @@ export default function App() {
           {plan && <section className="results">
             <div className="results-header"><div><div className="eyebrow">YOUR OPTIONS <span>02 / 03</span></div><h2>Routes compared</h2></div><span className="route-count">{plan.routes.length} routes</span></div>
             {plan.routes.length < 3 && <p className="route-note">The routing provider found {plan.routes.length} distinct {plan.routes.length === 1 ? 'route' : 'routes'} for this trip.</p>}
-            <p className="ranking-note">Recommended by fewest no-travel, severe, and high-risk miles; then average risk and travel time.</p>
+            <p className="ranking-note">Recommended by fewest no-travel, severe, and high-risk miles; then average risk (0 Low to 4 No travel, weighted by miles) and travel time.</p>
             <div className="route-list">{plan.routes.map(route => {
               const active = route.id === selectedRouteId
               const best = route.id === plan.recommended_route_id
@@ -206,7 +206,7 @@ export default function App() {
               return <button type="button" key={route.id} aria-pressed={active} className={`route-card ${active ? 'selected' : ''}`} onClick={() => selectRoute(route.id)}>
                 <div className="route-card-top"><span className="route-name">{route.name}</span>{best && <span className="best-badge"><Check size={12} /> BEST ROUTE</span>}</div>
                 <div className="route-metrics"><strong>{formatDuration(route.duration_seconds)}</strong><span>{Math.round(route.distance_miles)} mi</span><span className={`risk-tag risk-${risk}`}>{riskNames[risk]}</span></div>
-                <div className="route-bottom"><span>{route.summary.risk_miles['no-travel'] > 0 ? `${route.summary.risk_miles['no-travel']} no-travel mi · ` : ''}{route.summary.risk_miles['severe']} severe mi · {route.summary.risk_miles['high']} high mi</span><ChevronRight size={16} /></div>
+                <div className="route-bottom"><span>{route.summary.risk_miles['no-travel'] > 0 ? `${route.summary.risk_miles['no-travel']} no-travel mi · ` : ''}{route.summary.risk_miles['severe']} severe mi · {route.summary.risk_miles['high']} high mi · avg {route.summary.average_risk.toFixed(2)}/4</span><ChevronRight size={16} /></div>
               </button>
             })}</div>
             {selectedRoute && <div className="checkpoint-list-section">
