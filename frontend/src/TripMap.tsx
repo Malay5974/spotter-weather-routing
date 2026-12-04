@@ -10,6 +10,13 @@ const heatLeaflet = L as typeof L & { heatLayer: (points: [number, number, numbe
 const colors: Record<RiskLevel, string> = {
   low: '#56b892', moderate: '#f3be59', high: '#fa8e57', severe: '#e95b64', 'no-travel': '#ae344d',
 }
+const checkpointStyles: Record<RiskLevel, L.PathOptions> = {
+  low: { color: '#0d1923', weight: 2, fillColor: colors.low, fillOpacity: 1 },
+  moderate: { color: '#0d1923', weight: 2, fillColor: colors.moderate, fillOpacity: 1 },
+  high: { color: '#0d1923', weight: 2, fillColor: colors.high, fillOpacity: 1 },
+  severe: { color: '#0d1923', weight: 2, fillColor: colors.severe, fillOpacity: 1 },
+  'no-travel': { color: '#0d1923', weight: 2, fillColor: colors['no-travel'], fillOpacity: 1 },
+}
 const selectedRouteColor = '#1557a6'
 const unselectedRouteColor = '#90c5ee'
 const selectedRouteStyle: L.PathOptions = { color: selectedRouteColor, weight: 7, opacity: 1, className: 'route-path' }
@@ -45,19 +52,21 @@ function HeatLayer({ plan, hour }: { plan: TripPlan; hour: number }) {
   return null
 }
 
-function CheckpointMarker({ checkpoint, selected, onSelect }: { checkpoint: Checkpoint; selected: boolean; onSelect: () => void }) {
+const CheckpointMarker = memo(function CheckpointMarker({ checkpoint, selected, onSelectCheckpoint }: { checkpoint: Checkpoint; selected: boolean; onSelectCheckpoint: (id: string) => void }) {
+  const handleClick = useCallback(() => onSelectCheckpoint(checkpoint.id), [onSelectCheckpoint, checkpoint.id])
+  const eventHandlers = useMemo(() => ({ click: handleClick }), [handleClick])
   return <CircleMarker
     center={checkpoint.position}
     radius={selected ? 8 : 5}
-    pathOptions={{ color: '#0d1923', weight: 2, fillColor: colors[checkpoint.risk.level], fillOpacity: 1 }}
-    eventHandlers={{ click: onSelect }}
+    pathOptions={checkpointStyles[checkpoint.risk.level]}
+    eventHandlers={eventHandlers}
   >
     <Tooltip direction="top" opacity={1}>
       <strong>Mile {Math.round(checkpoint.mile)} · {checkpoint.risk.level.replace('-', ' ')}</strong><br />
       {new Date(checkpoint.eta).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}
     </Tooltip>
   </CircleMarker>
-}
+})
 
 const RouteLine = memo(function RouteLine({ route, selected, onSelectRoute }: { route: TripPlan['routes'][number]; selected: boolean; onSelectRoute: (id: string) => void }) {
   const lineRef = useRef<L.Polyline | null>(null)
@@ -107,7 +116,7 @@ export default function TripMap({ plan, selectedRouteId, selectedCheckpointId, h
       key={checkpoint.id}
       checkpoint={checkpoint}
       selected={checkpoint.id === selectedCheckpointId}
-      onSelect={() => onSelectCheckpoint(checkpoint.id)}
+      onSelectCheckpoint={onSelectCheckpoint}
     />)}
   </MapContainer>
 }

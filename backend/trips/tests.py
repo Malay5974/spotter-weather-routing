@@ -124,7 +124,9 @@ class ApiTests(TestCase):
         plan = response.json()
         self.assertEqual(plan["mode"], "sample")
         self.assertEqual(len(plan["routes"]), 3)
-        self.assertEqual(len(plan["heatmap"]), sum(len(route["checkpoints"]) for route in plan["routes"]))
+        unique_positions = {tuple(point["position"]) for route in plan["routes"] for point in route["checkpoints"]}
+        self.assertEqual(len(plan["heatmap"]), len(unique_positions))
+        self.assertEqual({tuple(point["position"]) for point in plan["heatmap"]}, unique_positions)
         self.assertTrue(all(len(point["levels"]) == 49 for point in plan["heatmap"]))
         self.assertEqual(len(plan["forecast_summary"]), 49)
         for hour, summary in enumerate(plan["forecast_summary"]):
@@ -176,5 +178,6 @@ class ApiTests(TestCase):
         self.payload.update({"origin": "Start", "destination": "Finish"})
         response = self.client.post("/api/trips/plan/", data=json.dumps(self.payload), content_type="application/json")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.json()["heatmap"]), 4)
+        self.assertEqual(len(response.json()["heatmap"]), 2)
+        self.assertEqual(response.json()["forecast_summary"][0]["risk_counts"], [2, 0, 0, 0, 0])
         forecasts.assert_called_once_with([[0, 0], [0, 1]])

@@ -31,11 +31,6 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
     forecasts = [] if demo else get_open_meteo_forecasts([list(position) for position in unique_positions])
     forecast_by_position = dict(zip(unique_positions, forecasts))
     forecast_start = datetime.now(timezone.utc).replace(second=0, microsecond=0)
-    heatmap = []
-    forecast_summary = [
-        {"risk_counts": [0] * 5, "peak_wind_mph": 0, "peak_rain_in_hr": 0, "peak_snow_in_hr": 0}
-        for _ in range(49)
-    ]
     for route in routes:
         for checkpoint in route["checkpoints"]:
             eta = datetime.fromisoformat(checkpoint["eta"])
@@ -43,19 +38,26 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
             weather = demo_weather(checkpoint["position"], eta) if demo else weather_at(source, eta)
             checkpoint["weather"] = weather
             checkpoint["risk"] = classify_weather(**weather, load_weight_lb=load_weight_lb)
-            levels = []
-            for hour in range(49):
-                instant = forecast_start + timedelta(hours=hour)
-                sample = demo_weather(checkpoint["position"], instant) if demo else weather_at(source, instant)
-                score = classify_weather(**sample, load_weight_lb=load_weight_lb)["score"]
-                levels.append(score)
-                summary = forecast_summary[hour]
-                summary["risk_counts"][score] += 1
-                summary["peak_wind_mph"] = max(summary["peak_wind_mph"], sample["wind_mph"])
-                summary["peak_rain_in_hr"] = max(summary["peak_rain_in_hr"], sample["rain_in_hr"])
-                summary["peak_snow_in_hr"] = max(summary["peak_snow_in_hr"], sample["snow_in_hr"])
-            heatmap.append({"position": checkpoint["position"], "levels": levels})
         route["summary"] = summarize_route(route["checkpoints"], route["duration_seconds"])
+
+    heatmap = []
+    forecast_summary = [
+        {"risk_counts": [0] * 5, "peak_wind_mph": 0, "peak_rain_in_hr": 0, "peak_snow_in_hr": 0}
+        for _ in range(49)
+    ]
+    for position in unique_positions:
+        source = forecast_by_position.get(position)
+        levels = []
+        for hour, summary in enumerate(forecast_summary):
+            instant = forecast_start + timedelta(hours=hour)
+            sample = demo_weather(position, instant) if demo else weather_at(source, instant)
+            score = classify_weather(**sample, load_weight_lb=load_weight_lb)["score"]
+            levels.append(score)
+            summary["risk_counts"][score] += 1
+            summary["peak_wind_mph"] = max(summary["peak_wind_mph"], sample["wind_mph"])
+            summary["peak_rain_in_hr"] = max(summary["peak_rain_in_hr"], sample["rain_in_hr"])
+            summary["peak_snow_in_hr"] = max(summary["peak_snow_in_hr"], sample["snow_in_hr"])
+        heatmap.append({"position": list(position), "levels": levels})
 
     recommended = min(routes, key=lambda route: recommendation_key(route["summary"]))
     if scenario == "severe-sample":

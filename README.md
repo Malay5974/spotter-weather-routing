@@ -74,7 +74,7 @@ After changing any trip input, press **Find safest route** to recalculate the ro
 - The departure must be within the next 48 hours. The app uses hourly forecasts and the nearest forecast hour for each ETA.
 - For every interval, checkpoint risk represents miles halfway to the neighboring checkpoints. This gives each sampled point an explicit risk-mile contribution.
 - Wind, rain, and snow are classified independently; the highest level wins. Rain uses Open-Meteo `rain + showers`. Open-Meteo snowfall is converted from cm/hour to inches/hour.
-- Risk classification uses the raw forecast values; weather figures are rounded only for display. Forecasts at shared checkpoint coordinates are fetched once per location.
+- Risk classification uses the raw forecast values; weather figures are rounded only for display. Shared checkpoint coordinates are fetched and plotted once per location in the corridor heatmap, while each route keeps its own arrival-time risk score.
 - Threshold boundaries are inclusive at the start of a new band, except the PDF's `>1.00 in/hr` rain and `>3.0 in/hr` snow no-travel boundaries.
 - No-travel miles rank ahead of the PDF's severe/high/average/duration tie-breakers. This safety choice is explicit because the PDF does not specify how to rank no-travel routes.
 - Load weight changes weather risk. It is **not** the truck's total weight, axle load, or dimensions, so the app does not claim to validate every road or bridge weight restriction.
