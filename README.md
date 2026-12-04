@@ -2,16 +2,26 @@
 
 Weather-aware truck route planning assessment. React + TypeScript frontend, Django API, HeiGIT openrouteservice heavy-goods-vehicle routing, Open-Meteo forecasts, and a Leaflet map.
 
-**Live app:** [spotter-web-rho.vercel.app](https://spotter-web-rho.vercel.app) · **API health:** [spotter-api-ten.vercel.app/api/health/](https://spotter-api-ten.vercel.app/api/health/)
+**Live app:** [spotter-web-rho.vercel.app](https://spotter-web-rho.vercel.app) · **API health:** [spotter-api-ten.vercel.app/api/health/](https://spotter-api-ten.vercel.app/api/health/) · **Repository:** [Malay5974/spotter-weather-routing](https://github.com/Malay5974/spotter-weather-routing)
 
 ## What it does
 
 - Accepts origin, destination, departure time, load weight, and 10/25/50-mile checkpoint spacing.
-- Requests up to three HGV route alternatives from HeiGIT, then estimates arrival time at each checkpoint.
+- Requests up to three HGV route alternatives from HeiGIT, then estimates arrival time at each checkpoint. All returned routes appear together on the map; selecting one on the map or in the sidebar highlights it and updates its checkpoints.
 - Samples wind, rain, and snow at checkpoint ETAs. The map's heatmap slider shows risk across the route corridor for forecast hours 0–48.
 - Applies the assessment's thresholds and load overrides, then recommends the route with the fewest no-travel, severe, and high-risk miles; lowest average risk and shortest duration break subsequent ties.
 - Includes a **clearly labeled sample mode** for Chicago–Detroit when `ORS_API_KEY` is absent. Its routes and weather are illustrative, not live.
-- On the hosted app, **Try Severe sample** loads the illustrative Chicago–Detroit trip with a 40,001 lb load. It bypasses the live routing provider so Severe risk can be tested reliably; **Return to live trip** restores the live form.
+- On the hosted app, **Try Severe sample** loads the illustrative Chicago–Detroit trip with a 40,001 lb load. It bypasses the live routing provider so Severe risk can be tested reliably. The return button restores the regular trip form.
+
+## Assessment deliverables
+
+| PDF deliverable | Status |
+| --- | --- |
+| GitHub repository | This repository. Grant the reviewer access if it remains private. |
+| Hosted application | [Open the live app](https://spotter-web-rho.vercel.app). |
+| 5–10 minute Loom walkthrough | Record and share the Loom link with the submission. No recording is included in this repository. |
+
+The app covers the PDF's trip inputs, route alternatives, 10/25/50-mile weather checkpoints, load-aware risk rules, route recommendation, map summaries, and 0–48 hour corridor forecast slider. HeiGIT can return fewer than three alternatives for some live trips; the interface shows the actual count.
 
 ## Run locally
 
@@ -55,13 +65,16 @@ cd frontend && npm run build
 
 `GET /api/health/` reports `sample` or `live` mode.
 
-To exercise Severe risk in the browser, click **Try Severe sample** below the trip form. Select I-94 or I-196 and inspect checkpoints around mile 125. Changing the load to 40,000 lb and pressing **Find safest route** removes the `>40,000 lb` wind override. The sample is clearly labeled and never uses live route or weather data.
+To exercise Severe risk in the browser, click **Try Severe sample** below the trip form. Select a route showing Severe risk and inspect its Severe checkpoints; their locations vary with departure time. Changing the load to 40,000 lb and pressing **Find safest route** removes the `>40,000 lb` wind override. The sample is clearly labeled and never uses live route or weather data.
+
+After changing any trip input, press **Find safest route** to recalculate the routes and risk scores. The forecast slider updates the overlay for the selected hour; it does not change the trip's departure time or checkpoint ETAs.
 
 ## Calculation choices
 
 - The departure must be within the next 48 hours. The app uses hourly forecasts and the nearest forecast hour for each ETA.
 - For every interval, checkpoint risk represents miles halfway to the neighboring checkpoints. This gives each sampled point an explicit risk-mile contribution.
 - Wind, rain, and snow are classified independently; the highest level wins. Rain uses Open-Meteo `rain + showers`. Open-Meteo snowfall is converted from cm/hour to inches/hour.
+- Risk classification uses the raw forecast values; weather figures are rounded only for display. Forecasts at shared checkpoint coordinates are fetched once per location.
 - Threshold boundaries are inclusive at the start of a new band, except the PDF's `>1.00 in/hr` rain and `>3.0 in/hr` snow no-travel boundaries.
 - No-travel miles rank ahead of the PDF's severe/high/average/duration tie-breakers. This safety choice is explicit because the PDF does not specify how to rank no-travel routes.
 - Load weight changes weather risk. It is **not** the truck's total weight, axle load, or dimensions, so the app does not claim to validate every road or bridge weight restriction.
@@ -89,7 +102,3 @@ This repository is configured as two Vercel projects from the same `main` branch
 Environment changes require a new deployment. After deployment, check `/api/health/`, submit a nearby trip such as Seattle–Tacoma, inspect the three routes, move the forecast slider, and open a checkpoint. Rotate any API key that has been shared in chat.
 
 Use the public production aliases for cross-origin API calls. Team-scoped Vercel deployment aliases can require Vercel Authentication and return an SSO redirect before Django sees the request.
-
-## Walkthrough outline (5–10 minutes)
-
-See [docs/walkthrough.md](docs/walkthrough.md) for a ready-to-record 7-minute script.

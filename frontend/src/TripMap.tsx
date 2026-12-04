@@ -86,11 +86,12 @@ export default function TripMap({ plan, selectedRouteId, selectedCheckpointId, h
   onSelectCheckpoint: (id: string) => void
 }) {
   const selectedRoute = plan.routes.find(route => route.id === selectedRouteId) ?? plan.routes[0]
-  return <MapContainer className="map" center={plan.origin.position} zoom={7} zoomControl={false} scrollWheelZoom>
+  return <MapContainer className="map" center={plan.origin.position} zoom={7} zoomControl={false} scrollWheelZoom wheelDebounceTime={80}>
     <TileLayer
       attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       maxZoom={18}
+      updateWhenZooming={false}
     />
     <FitRoutes plan={plan} />
     {showHeat && <HeatLayer plan={plan} hour={heatHour} />}
