@@ -7,7 +7,7 @@ from django.test import Client
 
 from .geo import checkpoints_for_route, point_at_fraction
 from .providers import ProviderError, _get_json, weather_at
-from .risk import classify_weather, recommendation_key, summarize_route
+from .risk import classify_weather, recommendation_key, recommendation_reason, summarize_route
 
 
 class RiskRulesTests(TestCase):
@@ -48,6 +48,12 @@ class RiskRulesTests(TestCase):
         faster = {"risk_miles": {"no-travel": 0, "severe": 0, "high": 25}, "average_risk": .35, "duration_seconds": 4 * 3600 + 37 * 60}
         lower_average_risk = {"risk_miles": {"no-travel": 0, "severe": 0, "high": 25}, "average_risk": .28, "duration_seconds": 5 * 3600 + 42 * 60}
         self.assertLess(recommendation_key(lower_average_risk), recommendation_key(faster))
+        reason = recommendation_reason([
+            {"name": "Route 1", "summary": faster},
+            {"name": "Route 3", "summary": lower_average_risk},
+        ])
+        self.assertIn("Route 3 and Route 1 tie", reason)
+        self.assertIn("0.28/4 vs 0.35/4", reason)
 
 
 class RouteSamplingTests(TestCase):

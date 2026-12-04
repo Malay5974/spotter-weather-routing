@@ -199,6 +199,7 @@ export default function App() {
             <div className="results-header"><div><div className="eyebrow">YOUR OPTIONS <span>02 / 03</span></div><h2>Routes compared</h2></div><span className="route-count">{plan.routes.length} routes</span></div>
             {plan.routes.length < 3 && <p className="route-note">The routing provider found {plan.routes.length} distinct {plan.routes.length === 1 ? 'route' : 'routes'} for this trip.</p>}
             <p className="ranking-note">Recommended by fewest no-travel, severe, and high-risk miles; then average risk (0 Low to 4 No travel, weighted by miles) and travel time.</p>
+            <p className="recommendation-reason">{plan.recommendation_reason}</p>
             <div className="route-list">{plan.routes.map(route => {
               const active = route.id === selectedRouteId
               const best = route.id === plan.recommended_route_id

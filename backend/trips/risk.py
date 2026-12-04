@@ -45,3 +45,26 @@ def summarize_route(checkpoints: list[dict], duration_seconds: float) -> dict:
 def recommendation_key(summary: dict) -> tuple:
     miles = summary["risk_miles"]
     return (miles["no-travel"], miles["severe"], miles["high"], summary["average_risk"], summary["duration_seconds"])
+
+
+def recommendation_reason(routes: list[dict]) -> str:
+    ranked = sorted(routes, key=lambda route: recommendation_key(route["summary"]))
+    if len(ranked) < 2:
+        return "Only one route is available for this trip."
+
+    best, next_best = ranked[:2]
+    best_key = recommendation_key(best["summary"])
+    next_key = recommendation_key(next_best["summary"])
+    deciding_index = next((index for index, values in enumerate(zip(best_key, next_key)) if values[0] != values[1]), None)
+
+    if deciding_index == 3:
+        return (f"{best['name']} and {next_best['name']} tie on no-travel, Severe, and High-risk miles. "
+                f"Lower average risk ({best_key[3]:.2f}/4 vs {next_key[3]:.2f}/4) wins before travel time.")
+    if deciding_index == 4:
+        return (f"{best['name']} and {next_best['name']} tie on weather risk. "
+                f"{best['name']} has the shorter travel time.")
+    if deciding_index is not None:
+        label = ("no-travel", "Severe", "High-risk")[deciding_index]
+        return (f"{best['name']} has fewer {label} miles than {next_best['name']} "
+                f"({best_key[deciding_index]:g} vs {next_key[deciding_index]:g} mi).")
+    return f"{best['name']} and {next_best['name']} tie on every ranking measure."

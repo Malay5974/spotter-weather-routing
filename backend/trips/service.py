@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from .demo import CHICAGO, DEMO_ROUTES, DETROIT, demo_weather
 from .geo import checkpoints_for_route
 from .providers import geocode_ors, get_ors_routes, get_open_meteo_forecasts, weather_at
-from .risk import classify_weather, recommendation_key, summarize_route
+from .risk import classify_weather, recommendation_key, recommendation_reason, summarize_route
 
 
 def plan_trip(origin_query: str, destination_query: str, departure_at: datetime, load_weight_lb: float, spacing_miles: int, scenario: str | None = None) -> dict:
@@ -74,6 +74,7 @@ def plan_trip(origin_query: str, destination_query: str, departure_at: datetime,
         "forecast_start": forecast_start.isoformat(),
         "routes": routes,
         "recommended_route_id": recommended["id"],
+        "recommendation_reason": recommendation_reason(routes),
         "heatmap": heatmap,
         "forecast_summary": forecast_summary,
         "notice": notice,

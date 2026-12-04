@@ -1109,6 +1109,17 @@ h1 span {
     margin: 0 0 12px
 }
 
+.recommendation-reason {
+    color: #c7e6db;
+    background: #1b343a;
+    border: 1px solid #41675f;
+    border-radius: 7px;
+    font-size: 11px;
+    line-height: 1.5;
+    padding: 9px 11px;
+    margin: 0 0 12px
+}
+
 .form-row input[type=number] {
     appearance: textfield
 }
